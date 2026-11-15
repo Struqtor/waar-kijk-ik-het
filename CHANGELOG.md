@@ -18,8 +18,8 @@ Dezelfde regel als bij het U12-scorebord:
 
 Bij elke versie:
 
-1. `VERSION` in `app.js` en de `?v=` achter `app.css` en `app.js` in
-   `index.html` krijgen het nieuwe nummer. GitHub Pages bewaart bestanden tot
+1. `VERSION` in `app.js` en de `?v=` achter `app.css`, `library.js` en
+   `app.js` in `index.html` krijgen het nieuwe nummer. GitHub Pages bewaart bestanden tot
    10 minuten; met een nieuw nummer haalt de browser ze opnieuw op.
 2. Deze changelog krijgt zijn regel **in dezelfde commit** als de
    versieverhoging.
@@ -27,6 +27,47 @@ Bij elke versie:
    en die tag meepushen.
 
 Wat besproken is maar nog niet gebouwd, staat in [BACKLOG.md](BACKLOG.md).
+
+## 1.2.0 — 2026-11-15
+
+**Volgen, zoals TV Time.** Er komen een tabbalk en knoppen bij, dus het
+tweede cijfer.
+
+- **Tabbalk onderaan:** Ontdek · Mijn lijst · Verder · Nieuw. Ontdek is het
+  zoeken van voorheen. De app onthoudt welk tabblad je laatst open had.
+- **Op mijn lijst:** een knop bij elke film en serie. Films hebben ook een
+  knop **Gezien**. Een serie van je lijst halen terwijl je al afleveringen zag,
+  vraagt eerst of dat mag.
+- **Afleveringen afvinken:** bij een serie staan de seizoenen. Je vinkt
+  afleveringen een voor een af, of een heel seizoen met **Alles gezien**.
+  Afleveringen die nog niet uit zijn, kun je niet aanvinken. Een aflevering
+  aanvinken zet de serie meteen op je lijst.
+- **Naam en korte inhoud per aflevering:** "Afl. 3: De val". Tik op een
+  aflevering voor de korte inhoud en de duur, ook bij Verder en Nieuw. Heeft
+  TMDB geen Nederlandse naam of inhoud (bij veel series), dan toont de app de
+  Engelse en zegt ze dat erbij.
+- **Mijn lijst:** je series, de films die je wilt zien en de films die je zag,
+  elk met waar je ze nu kunt kijken.
+- **Verder:** per serie de volgende aflevering die al uit is, met de dienst
+  waar ze staat. **Gezien** schuift door naar de volgende; **Ongedaan maken**
+  zet de laatste stap terug. De volgende aflevering komt na de verste die je
+  zag, dus wie bij seizoen 3 instapt, krijgt geen seizoen 1 voorgesteld.
+- **Nieuw:** afleveringen van de afgelopen 14 dagen en de eerstvolgende met
+  een datum. Die datum is die van de eerste uitzending; een dienst in jouw land
+  kan later zijn.
+- **Alleen op dit toestel:** je lijst staat in de browser
+  (`wkih.library`), niet op een server. Wat TMDB ziet, is hetzelfde als bij
+  zoeken: welke titels je met jouw sleutel opvraagt.
+- **Back-up:** onderaan Mijn lijst. Op een telefoon via Delen, anders als
+  download. Terugzetten voegt samen en wist niets. Het bestand wordt streng
+  gecontroleerd: hoogstens 1 MB, alleen bekende velden, id's als geheel getal,
+  posterpaden volgens een vast patroon. De rest wordt overgeslagen.
+- Safari wist de gegevens van een website die je 7 dagen niet opent. Daarom
+  vraagt de app de browser de lijst te bewaren, en raadt een tip aan de app
+  vanaf het beginscherm te gebruiken. Die heeft wel een eigen lijst; je brengt
+  hem over met een back-up.
+- De rekenregels staan apart in `library.js`, met tests:
+  `node --test test/*.test.js`.
 
 ## 1.1.0 — 2026-10-31
 

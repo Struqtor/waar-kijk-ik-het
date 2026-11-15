@@ -142,6 +142,9 @@ h1 {
 }
 
 .filters { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+/* Zoeken en filteren horen bij Ontdek. */
+body:not([data-view="ontdek"]) .search,
+body:not([data-view="ontdek"]) .filters { display: none; }
 .seg { display: flex; gap: 6px; }
 .seg button {
   min-height: 32px;
@@ -308,10 +311,143 @@ main .wrap { padding-block: 16px 32px; display: grid; gap: 12px; }
   font-weight: 650;
 }
 .more { align-self: center; font-size: 12px; color: var(--muted); }
+.status {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 3px 6px 2px;
+  border-radius: 5px;
+  background: var(--mine-bg);
+  color: var(--mine-ink);
+  font-size: 10.5px;
+  vertical-align: 1px;
+}
 
-.detail {
+/* Mijn lijst: knoppen op een kaart */
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tog {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.tog-add::before { content: "+ "; }
+.tog[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--key-sub) 55%, transparent);
+  background: var(--mine-bg);
+  color: var(--mine-ink);
+}
+.tog[aria-pressed="true"]::before { content: "✓ "; }
+.tog-sm { min-height: 34px; padding: 0 10px; font-size: 13px; }
+.tog:disabled { opacity: .45; cursor: default; }
+
+/* Seizoenen en afleveringen */
+.season-list, .eps { margin: 0; padding: 0; list-style: none; }
+.season-list { display: grid; gap: 6px; }
+.season { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.season-head { display: flex; align-items: center; gap: 8px; padding-right: 6px; }
+.season-toggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.season-toggle::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform .15s;
+}
+.season-toggle[aria-expanded="true"]::before { transform: rotate(45deg); }
+.season-count { margin-left: auto; font: 700 12px/1 var(--f-data); letter-spacing: .04em; color: var(--muted); }
+.eps { border-top: 1px dashed var(--line); padding: 2px 0; }
+.eps > .hint { padding: 10px 12px; }
+.ep + .ep { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.ep-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; }
+.ep-check { display: grid; place-items: center; align-self: stretch; min-height: 44px; cursor: pointer; }
+.ep-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--key-sub); cursor: inherit; }
+.ep.is-future .ep-check { cursor: default; }
+.ep-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px 6px 0;
+  border: 0;
+  background: none;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.ep-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ep-date { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ep-toggle::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .15s;
+}
+.ep-toggle[aria-expanded="true"]::after { transform: rotate(-135deg) translateY(-1px); }
+.ep-body { display: grid; gap: 4px; padding: 0 12px 12px 44px; }
+.ep-overview { margin: 0; max-width: 65ch; font-size: 13.5px; }
+.ep.is-future { color: var(--muted); }
+/* In Verder en Nieuw staat de aflevering als regel in de kaart. */
+.row-lines .ep-toggle { width: auto; min-height: 30px; padding: 2px 0; font-size: 14.5px; font-weight: 650; }
+.row-lines .ep-body { padding: 4px 0 6px; }
+
+/* Mijn lijst, Verder, Nieuw */
+.view { display: grid; gap: 12px; align-content: start; }
+.lib-groups { display: grid; gap: 24px; }
+.lib-group { display: grid; gap: 10px; justify-items: start; }
+.lib-group > * { justify-self: stretch; }
+.lib-group > .link-btn { justify-self: start; margin: 0; }
+.lib-group > h3 {
+  margin: 0;
+  font: 700 12px/1.2 var(--f-data);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.lib-group .count { margin-left: 4px; font-weight: 400; }
+.row-card {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+  padding: 12px;
+}
+.row-lines { display: grid; gap: 2px; }
+.ep-line { font-size: 14.5px; font-weight: 650; overflow-wrap: anywhere; }
+.row-side { display: grid; gap: 4px; justify-items: end; }
+.row-side .link-btn { margin: 0; font-size: 12.5px; }
+.btn-sm { min-height: 38px; padding: 0 14px; font-size: 14px; }
+.backup { margin-top: 12px; }
+.backup h3 { margin: 0; font-size: 15px; }
+
+.detail, .detail-info {
   display: grid;
   gap: 14px;
+}
+.detail {
   padding: 12px 12px 16px 90px;
   border-top: 1px dashed var(--line);
 }
@@ -468,6 +604,42 @@ dialog::backdrop { background: rgb(10 14 24 / .5); }
 
 .foot { color: var(--muted); font-size: 12px; }
 .foot .wrap { padding-block: 4px calc(28px + env(safe-area-inset-bottom, 0px)); }
+/* Ruimte voor de tabbalk, zodat ze niets afdekt. */
+body:has(#tabbar:not([hidden])) .foot .wrap { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+
+/* Tabbalk onderaan */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 150px));
+  justify-content: center;
+  padding: 2px max(8px, env(safe-area-inset-left, 0px)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-right, 0px));
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.tabbar button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 54px;
+  padding: 7px 0 5px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.tabbar button[aria-current="page"] { color: var(--accent); }
+.tabbar button[aria-current="page"] svg { fill: color-mix(in srgb, var(--accent) 18%, transparent); }
+.tabbar button:disabled { opacity: .5; cursor: default; }
 .foot p { margin: 0 0 4px; }
 
 @media (max-width: 520px) {
@@ -476,11 +648,13 @@ dialog::backdrop { background: rgb(10 14 24 / .5); }
 }
 @media (max-width: 420px) {
   .card summary { grid-template-columns: 56px minmax(0, 1fr) 12px; gap: 12px; }
+  .row-card { grid-template-columns: 56px minmax(0, 1fr); gap: 12px; }
+  .row-side { grid-column: 2; grid-auto-flow: column; justify-content: start; align-items: center; gap: 12px; }
   .poster { width: 56px; height: 84px; }
   .lane { grid-template-columns: 1fr; gap: 2px; }
   h1 { flex-basis: 100%; font-size: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .loading { animation: none; }
-  .chev, .results[aria-busy="true"] { transition: none; }
+  .chev, .results[aria-busy="true"], .season-toggle::before, .ep-toggle::after { transition: none; }
 }

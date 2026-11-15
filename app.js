@@ -1,7 +1,7 @@
 'use strict';
 
-// Ook in index.html (?v= achter app.css en app.js) en in CHANGELOG.md.
-const VERSION = '1.1.0';
+// Ook in index.html (?v= achter app.css, library.js en app.js) en in CHANGELOG.md.
+const VERSION = '1.2.0';
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'nl-NL';
@@ -72,19 +72,83 @@ function languageCountry() {
 }
 
 const AVAIL = ['all', 'here', 'mine'];
+const TABS = { ontdek: '#list', lijst: '#lib', verder: '#next', nieuw: '#new' };
 
 const state = {
   token: store.get('token', ''),
   country: store.get('country', null) || { code: languageCountry(), source: 'taal' },
   subs: new Set(store.get('subs', [])),
   avail: AVAIL.includes(store.get('avail')) ? store.get('avail') : 'all',
+  tab: Object.hasOwn(TABS, store.get('tab')) ? store.get('tab') : 'ontdek',
   type: 'all',
   query: '',
   regions: null,
   subsList: null,
   located: false,
 };
+// Kaarten in Ontdek, in Mijn lijst, en de rijen van Verder en Nieuw. Allemaal met een fill()
+// die het aanbod opnieuw tekent als het land of je diensten veranderen.
 let cards = [];
+let libCards = [];
+let rows = [];
+
+/* ---------- Mijn lijst: opslag ---------- */
+
+const LIB_KEY = 'wkih.library';
+let lib = loadLibrary();
+let persistAsked = false;
+
+function loadLibrary() {
+  let raw = null;
+  try { raw = localStorage.getItem(LIB_KEY); } catch { return Library.empty(); }
+  if (!raw) return Library.empty();
+  try {
+    return Library.parse(raw, 8 * Library.MAX_BYTES).lib;
+  } catch {
+    // Onleesbaar: bewaar een kopie, zodat de volgende keer opslaan niets definitief wist.
+    try { localStorage.setItem(LIB_KEY + '.kapot', raw); } catch { /* opslag vol */ }
+    return Library.empty();
+  }
+}
+
+function saveLibrary() {
+  try {
+    localStorage.setItem(LIB_KEY, JSON.stringify(Library.toJSON(lib)));
+  } catch {
+    showNotice('Je lijst kon niet bewaard worden op dit toestel. Maak een back-up via Mijn lijst.');
+    return false;
+  }
+  // Vraag de browser de gegevens niet zomaar op te ruimen. Safari beslist dat zelf.
+  if (lib.items.size && !persistAsked) {
+    persistAsked = true;
+    try { navigator.storage?.persist?.().catch(() => {}); } catch { /* niet ondersteund */ }
+  }
+  return true;
+}
+
+// Eén wijziging aan de lijst: uitvoeren, bewaren, en elke kaart op het scherm bijwerken.
+function libEdit(fn) {
+  try {
+    fn();
+  } catch (e) {
+    if (e?.kind === 'full') {
+      showNotice(`Je lijst is vol: er passen ${Library.MAX_ITEMS} titels op.`);
+      return false;
+    }
+    throw e;
+  }
+  saveLibrary();
+  libChanged();
+  return true;
+}
+
+function libChanged() {
+  for (const card of cards) card.syncLib();
+  for (const card of libCards) card.syncLib();
+}
+
+const metaOf = (it) => ({ t: it.t, id: it.id, title: it.title, poster: it.poster, year: it.year });
+const asTmdb = (it) => ({ media_type: it.t, id: it.id, title: it.title, poster_path: it.poster, release_date: it.year });
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -163,6 +227,77 @@ function getProviders(item) {
   return p;
 }
 
+// Seriegegevens (seizoenen, laatste en volgende aflevering) met het aanbod erbij, in één verzoek.
+// Verder en Nieuw hangen ervan af, dus na 6 uur halen we ze opnieuw op.
+const SHOW_TTL = 6 * 60 * 60 * 1000;
+const showCache = new Map();
+function getShow(id) {
+  const hit = showCache.get(id);
+  if (hit && Date.now() - hit.at < SHOW_TTL) return hit.p;
+  const p = api(`/tv/${id}`, { language: LANG, append_to_response: 'watch/providers' }).then((show) => {
+    const prov = show['watch/providers']?.results;
+    if (prov) providerCache.set('tv:' + id, Promise.resolve(prov));
+    return show;
+  });
+  p.catch(() => showCache.delete(id));
+  showCache.set(id, { at: Date.now(), p });
+  return p;
+}
+
+// De afleveringen van een seizoen. Ontbreken Nederlandse namen of inhoud (bij veel series),
+// dan vult een tweede verzoek ze aan in het Engels.
+const FALLBACK_LANG = 'en-US';
+const seasonCache = new Map();
+function getSeason(id, season) {
+  const key = id + ':' + season;
+  const hit = seasonCache.get(key);
+  if (hit && Date.now() - hit.at < SHOW_TTL) return hit.p;
+  const episodes = (data) => (data.episodes || []).map(Library.episodeRef).filter((e) => e && e.season === season);
+  const p = api(`/tv/${id}/season/${season}`, { language: LANG })
+    .then(async (data) => {
+      const eps = episodes(data);
+      if (!Library.lacksText(eps)) return eps;
+      try {
+        const en = await api(`/tv/${id}/season/${season}`, { language: FALLBACK_LANG });
+        return Library.fillText(eps, episodes(en), 'en');
+      } catch {
+        return eps;
+      }
+    });
+  p.catch(() => seasonCache.delete(key));
+  seasonCache.set(key, { at: Date.now(), p });
+  return p;
+}
+
+// Aanbod laden voor een kaart of rij. `lazy`: pas als ze bijna in beeld komt (Mijn lijst kan lang zijn).
+const lazyJobs = new WeakMap();
+const lazyObserver = 'IntersectionObserver' in window
+  ? new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      lazyObserver.unobserve(entry.target);
+      lazyJobs.get(entry.target)?.();
+      lazyJobs.delete(entry.target);
+    }
+  }, { rootMargin: '600px 0px' })
+  : null;
+
+function loadCard(card, item, lazy) {
+  const run = () => enqueue(() => (card.el.isConnected ? getProviders(item) : null))
+    .then((res) => {
+      if (!res) return;
+      card.results = res;
+      card.fill();
+    })
+    .catch((e) => card.fail(e));
+  if (lazy && lazyObserver) {
+    lazyJobs.set(card.el, run);
+    lazyObserver.observe(card.el);
+  } else {
+    run();
+  }
+}
+
 /* ---------- Lijst ---------- */
 
 // TMDB geeft hoogstens 500 pagina's terug.
@@ -235,21 +370,16 @@ function appendItems(items) {
     if (paging.seen.has(key)) continue;
     paging.seen.add(key);
     const card = buildCard(item);
+    cards.push(card);
     card.li = h('li', null, card.el);
     applyFilter(card);
     ol.append(card.li);
-    enqueue(() => (card.el.isConnected ? getProviders(item) : null))
-      .then((res) => {
-        if (!res) return;
-        card.results = res;
-        card.fill();
-      })
-      .catch((e) => card.fail(e));
+    loadCard(card, item, false);
   }
 }
 
 function refillAll() {
-  for (const card of cards) if (card.results) card.fill();
+  for (const card of [...cards, ...libCards, ...rows]) if (card.results) card.fill();
   updateFilterNote();
 }
 
@@ -313,17 +443,22 @@ function buildCard(item) {
   const title = item.title || item.name || 'Zonder titel';
   const year = (item.release_date || item.first_air_date || '').slice(0, 4);
   const kind = item.media_type === 'tv' ? 'Serie' : 'Film';
+  const meta = Library.fromTmdb(item);
+  const status = h('span', { class: 'status' });
   const avail = h('span', { class: 'avail' }, h('span', { class: 'loading' }, 'Beschikbaarheid laden…'));
-  const detail = h('div', { class: 'detail' });
+  const info = h('div', { class: 'detail-info' }, h('p', { class: 'hint' }, 'Beschikbaarheid laden…'));
+  const actions = meta ? libActions(meta) : null;
+  const seasons = meta?.t === 'tv' ? seasonsBlock(meta) : null;
   const el = h('details', { class: 'card' },
     h('summary', null,
       poster(item, title),
       h('span', { class: 'info' },
         h('h3', { class: 'title' }, title),
-        h('span', { class: 'meta' }, [kind, year].filter(Boolean).join(' · ')),
+        h('span', { class: 'meta' }, [kind, year].filter(Boolean).join(' · '), status),
         avail),
       h('span', { class: 'chev', 'aria-hidden': 'true' })),
-    detail);
+    h('div', { class: 'detail' }, actions?.el, info, seasons?.el));
+  if (seasons) el.addEventListener('toggle', () => { if (el.open) seasons.load(); });
   const card = {
     el,
     li: null,
@@ -333,7 +468,7 @@ function buildCard(item) {
     fill() {
       card.v = view(card.results);
       avail.replaceChildren(...summary(card.v));
-      detail.replaceChildren(...details(item, card.v));
+      info.replaceChildren(...details(item, card.v));
       applyFilter(card);
       updateFilterNote();
     },
@@ -344,10 +479,240 @@ function buildCard(item) {
       updateFilterNote();
       if (e?.kind === 'auth' || e?.kind === 'offline') handleError(e);
     },
+    // Na een wijziging aan de lijst: label, knoppen en vinkjes bijwerken, zonder de kaart te sluiten.
+    syncLib() {
+      const it = meta && Library.get(lib, meta.t, meta.id);
+      status.textContent = it ? statusText(it) : '';
+      status.hidden = !it;
+      actions?.sync();
+      seasons?.sync();
+    },
   };
-  detail.append(h('p', { class: 'hint' }, 'Beschikbaarheid laden…'));
-  cards.push(card);
+  card.syncLib();
   return card;
+}
+
+function statusText(it) {
+  if (it.t === 'movie') return it.watched ? 'Gezien' : 'Op je lijst';
+  const n = Library.seenCount(it);
+  return n ? `Op je lijst · ${n} afl. gezien` : 'Op je lijst';
+}
+
+/* ---------- Mijn lijst: knoppen op een kaart ---------- */
+
+function libActions(meta) {
+  const listBtn = h('button', { class: 'tog tog-add', type: 'button', 'aria-pressed': 'false' }, 'Op mijn lijst');
+  const seenBtn = meta.t === 'movie' ? h('button', { class: 'tog', type: 'button', 'aria-pressed': 'false' }, 'Gezien') : null;
+  listBtn.addEventListener('click', () => {
+    const it = Library.get(lib, meta.t, meta.id);
+    if (!it) {
+      libEdit(() => Library.add(lib, meta, Date.now()));
+      return;
+    }
+    const n = Library.seenCount(it);
+    if (n && !confirm(`${meta.title || 'Deze serie'} van je lijst halen? Je ${n} geziene ${n === 1 ? 'aflevering wordt' : 'afleveringen worden'} ook gewist.`)) return;
+    libEdit(() => Library.remove(lib, meta.t, meta.id));
+  });
+  seenBtn?.addEventListener('click', () => {
+    const on = seenBtn.getAttribute('aria-pressed') !== 'true';
+    libEdit(() => Library.setWatched(lib, meta, on, Date.now()));
+  });
+  return {
+    el: h('div', { class: 'actions' }, listBtn, seenBtn),
+    sync() {
+      const it = Library.get(lib, meta.t, meta.id);
+      listBtn.setAttribute('aria-pressed', String(Boolean(it)));
+      seenBtn?.setAttribute('aria-pressed', String(Boolean(it?.watched)));
+    },
+  };
+}
+
+/* ---------- Mijn lijst: seizoenen en afleveringen ---------- */
+
+const dateFmt = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', year: 'numeric' });
+const dayFmt = new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric', month: 'short' });
+function toDate(ymd) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function fmtDate(ymd) {
+  return ymd ? dateFmt.format(toDate(ymd)) : '';
+}
+// "vandaag", "morgen", "gisteren", anders "di 18 nov.".
+function fmtDay(ymd, today) {
+  if (!ymd) return '';
+  if (ymd === today) return 'vandaag';
+  if (ymd === Library.addDays(today, 1)) return 'morgen';
+  if (ymd === Library.addDays(today, -1)) return 'gisteren';
+  return dayFmt.format(toDate(ymd)) + (ymd.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + ymd.slice(0, 4));
+}
+
+// "Afl. 3: De val", of met seizoen "S2 · afl. 3: De val". Zonder echte naam: "Aflevering 3".
+function epTitle(ep, withSeason) {
+  const name = Library.hasName(ep) ? ep.name : '';
+  if (withSeason) return `S${ep.season} · afl. ${ep.episode}` + (name ? ': ' + name : '');
+  return name ? `Afl. ${ep.episode}: ${name}` : `Aflevering ${ep.episode}`;
+}
+
+// Korte inhoud en duur. Tekst in het Engels krijgt lang="en" en een vermelding.
+function epDetails(ep) {
+  const facts = [];
+  if (ep.runtime) facts.push(`${ep.runtime} min`);
+  if (ep.overviewLang === 'en' || ep.nameLang === 'en') facts.push('in het Engels: TMDB heeft geen Nederlandse tekst');
+  return [
+    ep.overview
+      ? h('p', { class: 'ep-overview', lang: ep.overviewLang || null }, ep.overview)
+      : h('p', { class: 'hint' }, 'TMDB heeft nog geen korte inhoud van deze aflevering.'),
+    facts.length ? h('p', { class: 'hint' }, facts.join(' · ')) : null,
+  ].filter(Boolean);
+}
+
+function toggleOpen(btn, body) {
+  const open = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(open));
+  body.hidden = !open;
+}
+
+// Een aflevering in Verder of Nieuw: een knop met de naam, die de korte inhoud openklapt.
+// Naam en inhoud komen uit het seizoen (met de Engelse aanvulling), zodra dat geladen is.
+function episodeLine(id) {
+  const title = h('span', { class: 'ep-title' });
+  const btn = h('button', { class: 'ep-toggle', type: 'button', 'aria-expanded': 'false' }, title);
+  const body = h('div', { class: 'ep-body' });
+  body.hidden = true;
+  btn.addEventListener('click', () => toggleOpen(btn, body));
+  let run = 0;
+  const show = (ep) => {
+    title.textContent = epTitle(ep, true);
+    if (ep.nameLang) title.setAttribute('lang', ep.nameLang);
+    else title.removeAttribute('lang');
+    body.replaceChildren(...epDetails(ep));
+  };
+  return {
+    btn,
+    body,
+    set(ep) {
+      const mine = ++run;
+      btn.hidden = !ep;
+      btn.setAttribute('aria-expanded', 'false');
+      body.hidden = true;
+      if (!ep) return;
+      show(ep);
+      enqueue(() => getSeason(id, ep.season))
+        .then((eps) => {
+          const full = eps.find((e) => e.episode === ep.episode);
+          if (mine === run && full) show({ ...ep, ...full, date: full.date || ep.date });
+        })
+        .catch(() => { /* naam en inhoud zijn een extraatje */ });
+    },
+  };
+}
+
+function seasonsBlock(meta) {
+  const body = h('div', null, h('p', { class: 'hint' }, 'Seizoenen laden…'));
+  const el = h('div', { class: 'block seasons' }, h('h4', null, 'Afleveringen'), body);
+  let loading = null;
+  let seasonRows = [];
+  function load() {
+    loading ||= getShow(meta.id)
+      .then((show) => {
+        const today = Library.today();
+        const seasons = Library.regularSeasons(show);
+        if (!seasons.length) {
+          body.replaceChildren(h('p', { class: 'hint' }, 'TMDB kent nog geen afleveringen van deze serie.'));
+          return;
+        }
+        seasonRows = seasons.map((s) => seasonRow(meta, show, s, today));
+        body.replaceChildren(h('ul', { class: 'season-list' }, seasonRows.map((r) => r.el)));
+      })
+      .catch((e) => {
+        loading = null;
+        body.replaceChildren(h('p', { class: 'hint' }, MESSAGES[e.kind] || MESSAGES.http));
+      });
+    return loading;
+  }
+  return { el, load, sync() { seasonRows.forEach((r) => r.sync()); } };
+}
+
+function seasonRow(meta, show, s, today) {
+  const aired = Library.airedCount(show, s.season, today);
+  const count = h('span', { class: 'season-count' });
+  const toggle = h('button', { class: 'season-toggle', type: 'button', 'aria-expanded': 'false' },
+    h('span', null, `Seizoen ${s.season}`), count);
+  const allBtn = h('button', { class: 'tog tog-sm', type: 'button', 'aria-pressed': 'false' }, 'Alles gezien');
+  const list = h('ul', { class: 'eps' });
+  list.hidden = true;
+  const el = h('li', { class: 'season' }, h('div', { class: 'season-head' }, toggle, allBtn), list);
+  const boxes = new Map();
+  let episodes = null;
+  let loading = false;
+
+  const isOut = (ep) => ep.episode <= aired || Boolean(ep.date && ep.date <= today);
+  // De afleveringen die al uit zijn. Zolang de lijst niet geladen is: 1 tot en met `aired`.
+  const airedList = () => (episodes
+    ? episodes.filter(isOut).map((ep) => ep.episode)
+    : Array.from({ length: aired }, (_, i) => i + 1));
+
+  function sync() {
+    const it = Library.get(lib, 'tv', meta.id);
+    const nums = airedList();
+    const seen = nums.filter((e) => Library.isSeen(it, s.season, e)).length;
+    count.textContent = nums.length ? `${seen}/${nums.length}` : 'nog niet uit';
+    allBtn.disabled = !nums.length;
+    allBtn.setAttribute('aria-pressed', String(nums.length > 0 && seen === nums.length));
+    for (const [e, box] of boxes) box.checked = Library.isSeen(it, s.season, e);
+  }
+
+  // Vinkje links om af te vinken; tik op de naam voor de korte inhoud.
+  function epRow(ep) {
+    const out = isOut(ep);
+    const box = h('input', { type: 'checkbox', disabled: !out, 'aria-label': 'Gezien: ' + epTitle(ep) });
+    box.addEventListener('change', () => {
+      libEdit(() => Library.setEpisodes(lib, meta, s.season, [ep.episode], box.checked, Date.now()));
+    });
+    boxes.set(ep.episode, box);
+    let when = fmtDate(ep.date);
+    if (!out) when = ep.date ? 'vanaf ' + when : 'datum onbekend';
+    const body = h('div', { class: 'ep-body' }, epDetails(ep));
+    body.hidden = true;
+    const more = h('button', { class: 'ep-toggle', type: 'button', 'aria-expanded': 'false' },
+      h('span', { class: 'ep-title', lang: ep.nameLang || null }, epTitle(ep)),
+      h('span', { class: 'ep-date' }, when));
+    more.addEventListener('click', () => toggleOpen(more, body));
+    return h('li', { class: 'ep' + (out ? '' : ' is-future') },
+      h('div', { class: 'ep-row' }, h('label', { class: 'ep-check' }, box), more),
+      body);
+  }
+
+  toggle.addEventListener('click', async () => {
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    toggle.setAttribute('aria-expanded', String(open));
+    list.hidden = !open;
+    if (!open || episodes || loading) return;
+    loading = true;
+    list.replaceChildren(h('li', { class: 'hint' }, 'Afleveringen laden…'));
+    try {
+      episodes = await getSeason(meta.id, s.season);
+      list.replaceChildren(...(episodes.length
+        ? episodes.map(epRow)
+        : [h('li', { class: 'hint' }, 'TMDB kent nog geen afleveringen van dit seizoen.')]));
+      sync();
+    } catch (e) {
+      list.replaceChildren(h('li', { class: 'hint' }, MESSAGES[e.kind] || MESSAGES.http));
+    } finally {
+      loading = false;
+    }
+  });
+
+  allBtn.addEventListener('click', () => {
+    const nums = airedList();
+    const on = allBtn.getAttribute('aria-pressed') !== 'true';
+    if (!on && nums.length > 1 && !confirm(`Alle afleveringen van seizoen ${s.season} weer op “niet gezien” zetten?`)) return;
+    libEdit(() => Library.setEpisodes(lib, meta, s.season, nums, on, Date.now()));
+  });
+
+  sync();
+  return { el, sync };
 }
 
 const byPriority = (a, b) => (a.display_priority ?? 999) - (b.display_priority ?? 999);
@@ -501,6 +866,315 @@ function details(item, v) {
   }
   if (!out.length) out.push(h('p', { class: 'hint' }, 'Geen extra informatie.'));
   return out;
+}
+
+/* ---------- Tabbladen: Mijn lijst, Verder, Nieuw ---------- */
+
+// Elke weergave tekent zich opnieuw als je ze opent; een oudere, tragere ronde mag dan niets meer tekenen.
+let viewRun = 0;
+
+const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+
+function group(title, els) {
+  return h('section', { class: 'lib-group' },
+    h('h3', null, title, ' ', h('span', { class: 'count' }, String(els.length))),
+    h('ul', { class: 'results' }, els.map((el) => h('li', null, el))));
+}
+
+function libCard(it) {
+  const item = asTmdb(it);
+  const card = buildCard(item);
+  libCards.push(card);
+  loadCard(card, item, true);
+  return card.el;
+}
+
+function renderLib() {
+  viewRun++;
+  libCards.forEach((c) => lazyObserver?.unobserve(c.el));
+  libCards = [];
+  const items = [...lib.items.values()];
+  const box = $('#lib-items');
+  $('#home-tip').hidden = !items.length || standalone();
+  if (!items.length) {
+    box.replaceChildren(h('p', { class: 'empty' }, 'Je lijst is nog leeg. Open een film of serie in Ontdek en tik op “Op mijn lijst”.'));
+    return;
+  }
+  const recent = (a, b) => (b.touched || b.added) - (a.touched || a.added);
+  const series = items.filter((i) => i.t === 'tv').sort(recent);
+  const movies = items.filter((i) => i.t === 'movie' && !i.watched).sort((a, b) => b.added - a.added);
+  const seen = items.filter((i) => i.t === 'movie' && i.watched).sort((a, b) => b.watched - a.watched);
+  const parts = [];
+  if (series.length) parts.push(group('Series', series.map(libCard)));
+  if (movies.length) parts.push(group('Films die je wilt zien', movies.map(libCard)));
+  if (seen.length) {
+    // Geziene films dicht, en hun aanbod pas laden als je ze opent.
+    const g = group('Films die je zag', seen.map(libCard));
+    const ul = g.querySelector('ul');
+    ul.hidden = true;
+    const btn = h('button', { class: 'link-btn', type: 'button' }, `Toon ${seen.length} ${seen.length === 1 ? 'film' : 'films'}`);
+    btn.addEventListener('click', () => {
+      ul.hidden = false;
+      btn.remove();
+    });
+    ul.before(btn);
+    parts.push(g);
+  }
+  box.replaceChildren(...parts);
+}
+
+// Een rij voor Verder en Nieuw: affiche, titel, regels over de aflevering, aanbod, en rechts knoppen.
+function buildRow(it) {
+  const item = asTmdb(it);
+  const title = it.title || 'Zonder titel';
+  const avail = h('span', { class: 'avail' }, h('span', { class: 'loading' }, 'Beschikbaarheid laden…'));
+  const lines = h('span', { class: 'row-lines' });
+  const side = h('div', { class: 'row-side' });
+  const el = h('article', { class: 'card row-card' },
+    poster(item, title),
+    h('div', { class: 'info' }, h('h3', { class: 'title' }, title), lines, avail),
+    side);
+  const row = {
+    el,
+    lines,
+    side,
+    results: null,
+    v: null,
+    failed: false,
+    fill() {
+      row.v = view(row.results);
+      avail.replaceChildren(...summary(row.v));
+    },
+    fail() {
+      row.failed = true;
+      avail.replaceChildren(h('span', { class: 'none' }, 'Beschikbaarheid kon niet geladen worden.'));
+    },
+  };
+  rows.push(row);
+  loadCard(row, item, false);
+  return row;
+}
+
+// Verder kijken: de volgende aflevering, met "Gezien" om door te schuiven en één stap terug.
+function progressRow(it, show, today) {
+  const row = buildRow(it);
+  const line = episodeLine(it.id);
+  const done = h('span', { class: 'ep-line', hidden: true }, 'Je bent helemaal bij.');
+  const left = h('span', { class: 'hint' });
+  const seenBtn = h('button', { class: 'btn btn-sm', type: 'button' }, 'Gezien');
+  const undoBtn = h('button', { class: 'link-btn', type: 'button', hidden: true }, 'Ongedaan maken');
+  row.lines.append(line.btn, done, left, line.body);
+  row.side.append(seenBtn, undoBtn);
+  let cur = null;
+  let last = null;
+
+  function render() {
+    cur = Library.nextEpisode(Library.get(lib, 'tv', it.id), show, today);
+    seenBtn.hidden = !cur;
+    done.hidden = Boolean(cur);
+    line.set(cur && { season: cur.season, episode: cur.episode });
+    if (!cur) {
+      left.textContent = '';
+      return;
+    }
+    left.textContent = cur.left > 1 ? `Nog ${cur.left} afleveringen die al uit zijn` : 'De laatste die al uit is';
+  }
+
+  seenBtn.addEventListener('click', () => {
+    if (!cur) return;
+    const done = cur;
+    if (!libEdit(() => Library.setEpisodes(lib, metaOf(it), done.season, [done.episode], true, Date.now()))) return;
+    last = done;
+    undoBtn.hidden = false;
+    render();
+  });
+  undoBtn.addEventListener('click', () => {
+    if (!last) return;
+    const { season, episode } = last;
+    last = null;
+    undoBtn.hidden = true;
+    libEdit(() => Library.setEpisodes(lib, metaOf(it), season, [episode], false, Date.now()));
+    render();
+  });
+  render();
+  return row.el;
+}
+
+// Nieuw: een aflevering die net uit is (met "Gezien") of binnenkort komt.
+function episodeRow(it, ep, today, recent) {
+  const row = buildRow(it);
+  const line = episodeLine(it.id);
+  row.lines.append(line.btn,
+    h('span', { class: 'hint' }, (recent ? 'Uit sinds ' : 'Verschijnt ') + fmtDay(ep.date, today)),
+    line.body);
+  line.set(ep);
+  if (recent) {
+    const btn = h('button', { class: 'tog tog-sm', type: 'button', 'aria-pressed': 'false' }, 'Gezien');
+    const sync = () => btn.setAttribute('aria-pressed', String(Library.isSeen(Library.get(lib, 'tv', it.id), ep.season, ep.episode)));
+    btn.addEventListener('click', () => {
+      const on = btn.getAttribute('aria-pressed') !== 'true';
+      libEdit(() => Library.setEpisodes(lib, metaOf(it), ep.season, [ep.episode], on, Date.now()));
+      sync();
+    });
+    sync();
+    row.side.append(btn);
+  }
+  return row.el;
+}
+
+// De seriegegevens van alles wat je volgt. Mislukte series worden geteld, niet verborgen.
+async function loadShows() {
+  const series = [...lib.items.values()].filter((i) => i.t === 'tv');
+  const out = await Promise.all(series.map((it) => enqueue(() => getShow(it.id))
+    .then((show) => ({ it, show }), (err) => ({ it, err }))));
+  const err = out.find((o) => o.err)?.err;
+  if (err?.kind === 'auth') handleError(err);
+  return out;
+}
+
+const plural = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+
+async function renderShows(box, build) {
+  const run = ++viewRun;
+  rows = [];
+  if (![...lib.items.values()].some((i) => i.t === 'tv')) {
+    box.replaceChildren(h('p', { class: 'empty' }, 'Je volgt nog geen series. Open een serie in Ontdek en tik op “Op mijn lijst”.'));
+    return;
+  }
+  box.replaceChildren(h('p', { class: 'hint' }, 'Je series laden…'));
+  const shows = await loadShows();
+  if (run !== viewRun) return;
+  const failed = shows.filter((s) => s.err).length;
+  const parts = build(shows.filter((s) => s.show), Library.today());
+  if (failed) parts.push(h('p', { class: 'hint' }, `${plural(failed, 'serie kon', 'series konden')} niet geladen worden. Probeer het later opnieuw.`));
+  box.replaceChildren(...parts);
+}
+
+function renderNext() {
+  return renderShows($('#next-items'), (shows, today) => {
+    const started = [];
+    const fresh = [];
+    let done = 0;
+    let waiting = 0;
+    for (const { it, show } of shows) {
+      const next = Library.nextEpisode(it, show, today);
+      if (next) (next.started ? started : fresh).push({ it, show });
+      else if (Library.airedTotal(show, today)) done++;
+      else waiting++;
+    }
+    started.sort((a, b) => b.it.touched - a.it.touched);
+    fresh.sort((a, b) => b.it.added - a.it.added);
+    const parts = [];
+    if (started.length) parts.push(group('Verder kijken', started.map(({ it, show }) => progressRow(it, show, today))));
+    if (fresh.length) parts.push(group('Nog niet begonnen', fresh.map(({ it, show }) => progressRow(it, show, today))));
+    if (done) parts.push(h('p', { class: 'hint' }, `Bij ${plural(done, 'serie', 'series')} ben je helemaal bij. Nieuwe afleveringen zie je bij Nieuw.`));
+    if (waiting) parts.push(h('p', { class: 'hint' }, `${plural(waiting, 'serie is', 'series zijn')} nog niet begonnen met uitzenden.`));
+    return parts;
+  });
+}
+
+function renderNew() {
+  return renderShows($('#new-items'), (shows, today) => {
+    const recent = [];
+    const upcoming = [];
+    for (const { it, show } of shows) {
+      const n = Library.newEpisodes(show, today, 14);
+      if (n.recent) recent.push({ it, ep: n.recent });
+      if (n.upcoming) upcoming.push({ it, ep: n.upcoming });
+    }
+    recent.sort((a, b) => b.ep.date.localeCompare(a.ep.date));
+    upcoming.sort((a, b) => a.ep.date.localeCompare(b.ep.date));
+    const parts = [];
+    if (recent.length) parts.push(group('Net verschenen', recent.map(({ it, ep }) => episodeRow(it, ep, today, true))));
+    if (upcoming.length) parts.push(group('Binnenkort', upcoming.map(({ it, ep }) => episodeRow(it, ep, today, false))));
+    if (!parts.length) parts.push(h('p', { class: 'empty' }, 'Geen nieuwe afleveringen in de afgelopen 14 dagen, en nog geen datum voor de volgende.'));
+    return parts;
+  });
+}
+
+const scrollPos = {};
+function setTab(tab) {
+  const same = tab === state.tab && document.body.dataset.view === tab;
+  if (!same) scrollPos[state.tab] = window.scrollY;
+  state.tab = tab;
+  store.set('tab', tab);
+  document.body.dataset.view = tab;
+  document.querySelectorAll('.tabbar [data-tab]').forEach((b) => {
+    if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  for (const [t, sel] of Object.entries(TABS)) $(sel).hidden = t !== tab;
+  hideNotice();
+  if (tab === 'ontdek') {
+    if (!paging.page) loadList();
+    // Ontdek wordt niet opnieuw getekend: terug naar waar je was, of naar boven bij een tweede tik.
+    window.scrollTo(0, same ? 0 : scrollPos.ontdek || 0);
+    return;
+  }
+  window.scrollTo(0, 0);
+  if (tab === 'lijst') renderLib();
+  else if (tab === 'verder') renderNext();
+  else renderNew();
+}
+
+/* ---------- Back-up ---------- */
+
+const IMPORT_ERRORS = {
+  json: 'Dit is geen geldig back-upbestand.',
+  format: 'Dit is geen back-up van Waar kijk ik het?.',
+  version: 'Deze back-up komt van een nieuwere versie van de app. Open de app opnieuw en probeer nog eens.',
+  size: 'Deze back-up is te groot.',
+};
+
+async function exportLib() {
+  const msg = $('#backup-msg');
+  if (!lib.items.size) {
+    msg.textContent = 'Je lijst is leeg; er is niets om te bewaren.';
+    return;
+  }
+  const name = `waar-kijk-ik-het-${Library.today()}.json`;
+  const file = new File([JSON.stringify(Library.toJSON(lib, Date.now()))], name, { type: 'application/json' });
+  const done = `Back-up van ${plural(lib.items.size, 'titel', 'titels')}: ${name}.`;
+  // Op een telefoon via Delen (bijvoorbeeld "Bewaar in Bestanden"), anders als download.
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      msg.textContent = done;
+    } catch (e) {
+      if (e.name !== 'AbortError') msg.textContent = 'Delen lukte niet. Probeer het opnieuw.';
+    }
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const a = h('a', { href: url, download: name, hidden: true });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  msg.textContent = done;
+}
+
+async function importLib(file) {
+  const msg = $('#backup-msg');
+  if (file.size > Library.MAX_BYTES) {
+    msg.textContent = 'Dit bestand is groter dan 1 MB; zo groot is een back-up niet.';
+    return;
+  }
+  let incoming;
+  let skipped;
+  try {
+    ({ lib: incoming, skipped } = Library.parse(await file.text()));
+  } catch (e) {
+    msg.textContent = IMPORT_ERRORS[e.kind] || 'Dit bestand kon niet gelezen worden.';
+    return;
+  }
+  const r = Library.merge(lib, incoming);
+  saveLibrary();
+  libChanged();
+  renderLib();
+  skipped += r.skipped;
+  msg.textContent = `Teruggezet: ${r.added} nieuw, ${r.updated} bijgewerkt`
+    + (skipped ? `, ${skipped} overgeslagen` : '') + '. Er is niets gewist.';
 }
 
 /* ---------- Meldingen ---------- */
@@ -704,11 +1378,14 @@ async function loadSubs() {
 function start() {
   const ready = Boolean(state.token);
   $('#setup').hidden = ready;
-  $('#list').hidden = !ready;
+  $('#tabbar').hidden = !ready;
   $('#q').disabled = !ready;
   $('#settings-btn').disabled = !ready;
   document.querySelectorAll('.seg button').forEach((b) => { b.disabled = !ready; });
   if (!ready) {
+    for (const sel of Object.values(TABS)) $(sel).hidden = true;
+    document.body.dataset.view = 'ontdek';
+    paging.page = 0;
     hideNotice();
     return;
   }
@@ -717,7 +1394,7 @@ function start() {
     state.located = true;
     locate(false);
   }
-  loadList();
+  setTab(state.tab);
 }
 
 // Elk open venster krijgt een stap in de geschiedenis, zodat de terugknop of -veeg het sluit.
@@ -791,7 +1468,7 @@ $('#search-form').addEventListener('submit', (e) => {
   $('#q').blur();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || state.tab !== 'ontdek') return;
   if (e.target.closest('input, select, textarea, dialog')) return;
   e.preventDefault();
   $('#q').focus();
@@ -811,6 +1488,23 @@ document.querySelectorAll('[data-avail]').forEach((btn) => {
   });
 });
 $('#more-btn').addEventListener('click', () => loadList(true));
+
+document.querySelectorAll('.tabbar [data-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => setTab(btn.dataset.tab));
+});
+$('#export-btn').addEventListener('click', exportLib);
+$('#import-btn').addEventListener('click', () => $('#import-file').click());
+$('#import-file').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (file) importLib(file);
+});
+// Dezelfde app in een ander tabblad wijzigde de lijst.
+window.addEventListener('storage', (e) => {
+  if (e.key !== LIB_KEY) return;
+  lib = loadLibrary();
+  libChanged();
+});
 
 $('#country-btn').addEventListener('click', () => {
   fillCountrySelect();
@@ -835,6 +1529,7 @@ $('#subs-filter').addEventListener('input', (e) => {
   $('#subs').querySelectorAll('li[data-name]').forEach((li) => { li.hidden = q && !li.dataset.name.includes(q); });
   $('#subs').querySelectorAll('.subs-group').forEach((g) => { g.hidden = !g.querySelector('li[data-name]:not([hidden])'); });
 });
+// Je lijst blijft staan: die hoort bij dit toestel, niet bij de sleutel.
 $('#token-clear').addEventListener('click', () => {
   store.del('token');
   state.token = '';

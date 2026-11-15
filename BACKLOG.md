@@ -3,49 +3,14 @@
 Deze punten zijn besproken, maar nog niet gebouwd. Ze worden één voor één
 opgepakt; bij elk punt staat wat al beslist is.
 
-## A. Volgen, zoals TV Time of Bingers
+## A. Volgen, zoals TV Time of Bingers: gebouwd in 1.2.0
 
-Besproken op 2026-10-31. Jos koos alle vier de functies en opslag op het
-toestel.
+Wat er gebouwd is, staat in [CHANGELOG.md](CHANGELOG.md). Niet gebouwd,
+voor later als het nodig blijkt:
 
-**Functies**
-
-- **Kijklijst:** een lijst "Wil ik zien", met per titel waar je hem nu kunt
-  kijken.
-- **Gezien afvinken:** films, en bij series per aflevering of per seizoen.
-- **Verder kijken:** per serie die je volgt de volgende aflevering die je nog
-  niet zag en die al uitgezonden is, met de dienst waar ze staat. Met "Gezien"
-  schuif je door naar de volgende.
-- **Nieuwe afleveringen:** "Net verschenen" (de laatste 14 dagen) en
-  "Binnenkort", uit `last_episode_to_air` en `next_episode_to_air` van TMDB.
-  De datum is die van de oorspronkelijke uitzending; een Belgische dienst kan
-  later zijn.
-
-**Opslag: alleen op het toestel**
-
-- In `localStorage` (`wkih.library`). Er gaat niets naar een server.
-- **Back-up:** exporteren naar een bestand (op iPhone via Delen) en importeren.
-  Importeren voegt samen en wordt streng gecontroleerd: maximaal 1 MB, alleen
-  bekende velden, id's als getal, posterpad volgens een vast patroon.
-- **Gegevensverlies vermijden:** Safari wist websitegegevens na 7 dagen zonder
-  bezoek. De app op het beginscherm valt daar niet onder, maar heeft wel andere
-  opslag dan Safari. Daarom:
-  - de app vraagt `navigator.storage.persist()` bij de eerste titel;
-  - een tip raadt aan de app vanaf het beginscherm te gebruiken;
-  - exporteren dient als back-up.
-- **Privacy:** "Verder kijken" vraagt bij TMDB de details op van de series die
-  je volgt. TMDB ziet dus welke series je opvraagt met jouw sleutel. Bij zoeken
-  is dat nu al zo.
-
-**Opbouw**
-
-- Een tabbalk onderaan: Ontdek · Mijn lijst · Verder · Nieuw.
-- Een module `library.js` zonder DOM, met tests via `node:test`: volgende
-  aflevering, grenzen van seizoenen, import met foute velden, samenvoegen.
-- Details en aanbod in één verzoek:
-  `/tv/{id}?append_to_response=watch/providers`. Afleveringen per seizoen
-  worden pas geladen als je dat seizoen openklapt.
-- Waarschijnlijk 1.2.0: er komen knoppen en tabbladen bij.
+- Specials (seizoen 0) staan niet in de lijst met seizoenen.
+- Op het tabblad Nieuw een teller met het aantal nieuwe afleveringen.
+- Een serie op pauze zetten, zonder ze van je lijst te halen.
 
 ## B. Lokale diensten voor andere landen
 
@@ -67,3 +32,27 @@ Nu niet gekozen. Mogelijke wegen:
 
 Allebei betekenen meer aanvalsoppervlak dan de statische site van nu.
 Waarschijnlijk een 2.0.0, want de omvang verandert.
+
+## E. De app ook in het Frans
+
+Gevraagd door Jos op 2026-11-14. Nog niet besproken hoe; dit is een
+eerste aanzet.
+
+- **Taal kiezen:** standaard de taal van het toestel (`fr-BE`, `fr-FR` →
+  Frans, anders Nederlands), plus een keuze NL/FR die bewaard blijft.
+- **Teksten:** alle teksten van de interface op één plek, per taal:
+  - de vaste teksten in `index.html`;
+  - `MESSAGES` en de andere teksten in `app.js`;
+  - de uitleg voor de TMDB-sleutel.
+
+  Ook `lang` op `<html>` en de naam op het beginscherm gaan mee.
+- **Gegevens van TMDB:** titels en samenvattingen komen met
+  `language=fr-FR` in het Frans terug.
+- **Landnamen en datums:** de landnamen via `Intl.DisplayNames(['fr'])`.
+- **Diensten:** Auvio en RTL Play zijn voor Franstaligen belangrijker dan
+  Play en Streamz. Mogelijk komen in het Frans andere diensten bovenaan, of
+  in een andere volgorde.
+- **Arte:** linkt nu al naar de Franse site.
+- **Vertalen:** de Franse teksten schrijf ik. Iemand die Frans spreekt,
+  leest ze best na.
+- **Versie:** er komt een taalkeuze bij, dus het tweede cijfer.

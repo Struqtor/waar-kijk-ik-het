@@ -10,10 +10,11 @@
 <title>Waar kijk ik het?</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='18' rx='4' fill='%23141A2C'/%3E%3Crect x='7' y='26' width='4' height='3' rx='1' fill='%231D8A4C'/%3E%3Crect x='12' y='26' width='4' height='3' rx='1' fill='%23B88600'/%3E%3Crect x='17' y='26' width='4' height='3' rx='1' fill='%232E6BD3'/%3E%3Crect x='22' y='26' width='4' height='3' rx='1' fill='%23CF3F37'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.1.0">
-<script src="app.js?v=1.1.0" defer></script>
+<link rel="stylesheet" href="app.css?v=1.2.0">
+<script src="library.js?v=1.2.0" defer></script>
+<script src="app.js?v=1.2.0" defer></script>
 </head>
-<body>
+<body data-view="ontdek">
 <header class="top">
   <div class="wrap">
     <div class="bar">
@@ -87,6 +88,34 @@
         <button id="more-btn" class="btn btn-ghost" type="button" hidden>Meer laden</button>
       </div>
     </section>
+
+    <section id="lib" class="view" aria-labelledby="lib-title" hidden>
+      <h2 id="lib-title" class="list-title">Mijn lijst</h2>
+      <p id="home-tip" class="notice" hidden>Tip: zet deze app op je beginscherm, via Deel en dan “Zet op beginscherm”. Safari wist de gegevens van een website die je 7 dagen niet opent; die van een app op je beginscherm niet. De app op je beginscherm begint wel met een eigen, lege lijst: breng je lijst over met een back-up.</p>
+      <div id="lib-items" class="lib-groups"></div>
+      <section class="panel backup" aria-labelledby="backup-title">
+        <h3 id="backup-title">Back-up</h3>
+        <p>Je lijst staat alleen op dit toestel, niet op een server. Met een back-up bewaar je hem veilig of zet je hem over naar een ander toestel. Terugzetten voegt samen: er gaat niets verloren.</p>
+        <div class="row">
+          <button id="export-btn" class="btn btn-ghost" type="button">Back-up maken</button>
+          <button id="import-btn" class="btn btn-ghost" type="button">Back-up terugzetten</button>
+        </div>
+        <input id="import-file" type="file" accept=".json,application/json" hidden>
+        <p id="backup-msg" class="hint" role="status"></p>
+      </section>
+    </section>
+
+    <section id="next" class="view" aria-labelledby="next-title" hidden>
+      <h2 id="next-title" class="list-title">Verder kijken</h2>
+      <p class="hint">Per serie op je lijst de volgende aflevering die al uit is. Tik op Gezien en je schuift door naar de volgende.</p>
+      <div id="next-items" class="lib-groups"></div>
+    </section>
+
+    <section id="new" class="view" aria-labelledby="new-title" hidden>
+      <h2 id="new-title" class="list-title">Nieuwe afleveringen</h2>
+      <p class="hint">Van de series op je lijst. De datum is die van de eerste uitzending, meestal in het buitenland. Bij een dienst in jouw land kan een aflevering later komen.</p>
+      <div id="new-items" class="lib-groups"></div>
+    </section>
   </div>
 </main>
 
@@ -96,6 +125,25 @@
     <p>Beschikbaarheid: JustWatch, via TMDB. Deze app gebruikt de TMDB-API maar is niet goedgekeurd of gecertificeerd door TMDB.</p>
   </div>
 </footer>
+
+<nav id="tabbar" class="tabbar" aria-label="Weergave" hidden>
+  <button type="button" data-tab="ontdek">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg>
+    <span>Ontdek</span>
+  </button>
+  <button type="button" data-tab="lijst">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4Z"/></svg>
+    <span>Mijn lijst</span>
+  </button>
+  <button type="button" data-tab="verder">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5Z"/></svg>
+    <span>Verder</span>
+  </button>
+  <button type="button" data-tab="nieuw">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>
+    <span>Nieuw</span>
+  </button>
+</nav>
 
 <dialog id="country-dlg" aria-labelledby="country-dlg-title">
   <div class="dlg-head">
