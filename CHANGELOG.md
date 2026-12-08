@@ -28,6 +28,23 @@ Bij elke versie:
 
 Wat besproken is maar nog niet gebouwd, staat in [BACKLOG.md](BACKLOG.md).
 
+## 1.4.0 — 2026-12-08
+
+**Voor wie?** Er komt een vraag bij Kies voor mij, dus het tweede cijfer.
+
+- **Nieuwe vraag "Voor wie?"** bij Kies voor mij: **Volwassenen**, **Met
+  kinderen** of **Maakt niet uit**. Standaard staat ze op Volwassenen, zodat
+  je geen My Little Pony of Pokémon meer voorgesteld krijgt. Dat geldt ook
+  voor titels op je lijst.
+- **Hoe de app dat weet:** uit de Amerikaanse leeftijd bij TMDB (die is het
+  vaakst ingevuld) en het genre. Genre alleen volstaat niet: Pokémon staat bij
+  TMDB als animatie en actie. Een hoge leeftijd wint van het genre, dus The
+  Simpsons en Attack on Titan blijven bij Volwassenen.
+- Familiefilms zoals Toy Story vallen onder Met kinderen.
+- Kent TMDB geen leeftijd en geen kindergenre, dan telt een titel als voor
+  volwassenen. Er kan dus nog eens een kindertitel doorglippen. "Met
+  kinderen" is een hulp bij het kiezen, geen kinderslot.
+
 ## 1.3.0 — 2026-12-08
 
 **Kies voor mij.** Er komt een tabblad bij, dus het tweede cijfer.

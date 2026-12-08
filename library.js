@@ -343,6 +343,38 @@ const Library = (() => {
     return !wanted || (Array.isArray(genreIds) && genreIds.some((id) => wanted.includes(id)));
   }
 
+  /* ---------- Kies voor mij: "Voor wie?" ---------- */
+
+  // Genre alleen volstaat niet: Pokémon staat bij TMDB als animatie en actie, niet als Kids. Daarom ook de
+  // Amerikaanse leeftijd, want die is bij TMDB het vaakst ingevuld. Een hoge leeftijd wint van het genre.
+  const KIDS_GENRES = { movie: [10751], tv: [10762, 10751] };
+  const ANIMATION = 16;
+  const RATED_KIDS = ['TV-Y', 'TV-Y7', 'TV-Y7-FV'];
+  const RATED_ALL = ['G', 'TV-G'];
+  const RATED_GROWN = ['PG-13', 'R', 'NC-17', 'TV-14', 'TV-MA'];
+
+  // De Amerikaanse leeftijden uit content_ratings (serie) of release_dates (film).
+  function usRatings(t, details) {
+    const list = (t === 'tv' ? details?.content_ratings : details?.release_dates)?.results;
+    const us = (Array.isArray(list) ? list : []).filter((r) => r?.iso_3166_1 === 'US');
+    if (t === 'tv') return us.map((r) => r.rating);
+    return us.flatMap((r) => (Array.isArray(r.release_dates) ? r.release_dates : [])).map((d) => d?.certification);
+  }
+
+  function isForKids(t, genreIds, details) {
+    const ratings = usRatings(t, details);
+    const rated = (group) => ratings.some((r) => group.includes(r));
+    const genre = (ids) => Array.isArray(genreIds) && genreIds.some((id) => ids.includes(id));
+    if (rated(RATED_GROWN)) return false;
+    return rated(RATED_KIDS) || genre(KIDS_GENRES[t]) || (genre([ANIMATION]) && rated(RATED_ALL));
+  }
+
+  function whoMatches(t, genreIds, details, who) {
+    if (who === 'adult') return !isForKids(t, genreIds, details);
+    if (who === 'kids') return isForKids(t, genreIds, details);
+    return true;
+  }
+
   function addDays(ymd, n) {
     const [y, m, d] = ymd.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
@@ -371,7 +403,7 @@ const Library = (() => {
     empty, parse, fromJSON, toJSON, merge, fromTmdb,
     get, add, remove, setWatched, setEpisodes, isSeen, seenCount,
     regularSeasons, episodeRef, hasName, lacksText, fillText, airedCount, airedTotal, isOut, nextEpisode, newEpisodes, addDays, today,
-    moodGenres, moodMatches,
+    moodGenres, moodMatches, KIDS_GENRES, isForKids, whoMatches,
   };
 })();
 

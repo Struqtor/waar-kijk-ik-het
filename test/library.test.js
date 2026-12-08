@@ -275,6 +275,28 @@ test('aflevering: Engelse naam en inhoud als de Nederlandse ontbreken', () => {
   assert.equal(nl[0].name, 'Aflevering 1');
 });
 
+test('kies voor mij: voor wie', () => {
+  const tv = (rating) => ({ content_ratings: { results: [{ iso_3166_1: 'DE', rating: '16' }, { iso_3166_1: 'US', rating }] } });
+  const film = (...certs) => ({ release_dates: { results: [{ iso_3166_1: 'BE', release_dates: [{ certification: '12' }] }, { iso_3166_1: 'US', release_dates: certs.map((certification) => ({ certification })) }] } });
+  // Genres en leeftijden zoals op de pagina's van TMDB.
+  assert.ok(L.isForKids('tv', [16, 10759, 10765], tv('TV-Y7')), 'Pokémon: geen kindergenre, wel TV-Y7');
+  assert.ok(L.isForKids('tv', [16, 35, 10765, 10762], { content_ratings: { results: [{ iso_3166_1: 'CA', rating: 'C' }] } }), 'My Little Pony: kindergenre, geen Amerikaanse leeftijd');
+  assert.ok(!L.isForKids('tv', [16, 35], tv('TV-14')), 'The Simpsons');
+  assert.ok(!L.isForKids('tv', [16, 10765, 10759], tv('TV-MA')), 'Attack on Titan');
+  assert.ok(L.isForKids('movie', [10751, 35, 16, 12], film('', 'G')), 'Toy Story');
+  // Een hoge leeftijd wint van het genre. G zonder animatie is geen kinderfilm (2001: A Space Odyssey).
+  assert.ok(!L.isForKids('movie', [10751, 28], film('PG-13')));
+  assert.ok(!L.isForKids('movie', [878, 9648, 12], film('G')));
+  assert.ok(L.isForKids('movie', [16, 12], film('G')));
+  // Niets bekend: geen kindertitel. Rommel mag niet breken.
+  assert.ok(!L.isForKids('tv', undefined, {}));
+  assert.ok(!L.isForKids('movie', [18], { release_dates: { results: [null, { iso_3166_1: 'US', release_dates: 'x' }] } }));
+  assert.ok(L.whoMatches('tv', [18], {}, 'adult'));
+  assert.ok(!L.whoMatches('tv', [18], {}, 'kids'));
+  assert.ok(!L.whoMatches('tv', [10762], {}, 'adult'));
+  assert.ok(L.whoMatches('tv', [10762], {}, 'any'));
+});
+
 test('kies voor mij: zin als genres', () => {
   assert.equal(L.moodGenres('movie', 'any'), null);
   assert.ok(L.moodMatches('movie', [99], 'any'));

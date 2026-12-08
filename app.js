@@ -1,7 +1,7 @@
 'use strict';
 
 // Ook in index.html (?v= achter app.css, library.js en app.js) en in CHANGELOG.md.
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'nl-NL';
@@ -75,6 +75,7 @@ const AVAIL = ['all', 'here', 'mine'];
 const TABS = { ontdek: '#list', lijst: '#lib', verder: '#next', nieuw: '#new', kies: '#pick' };
 // Kies voor mij: de drie vragen en hun antwoorden. De eerste is telkens "maakt niet uit".
 const PICK = {
+  who: ['adult', 'kids', 'any'],
   mood: ['any', 'lachen', 'spanning', 'meeslepend'],
   type: ['any', 'movie', 'tv'],
   where: ['any', 'mine', 'free'],
@@ -247,7 +248,7 @@ const showCache = new Map();
 function getShow(id) {
   const hit = showCache.get(id);
   if (hit && Date.now() - hit.at < SHOW_TTL) return hit.p;
-  const p = api(`/tv/${id}`, { language: LANG, append_to_response: 'watch/providers' }).then((show) => {
+  const p = api(`/tv/${id}`, { language: LANG, append_to_response: 'watch/providers,content_ratings' }).then((show) => {
     const prov = show['watch/providers']?.results;
     if (prov) providerCache.set('tv:' + id, Promise.resolve(prov));
     return show;
@@ -260,12 +261,12 @@ function getShow(id) {
 // De afleveringen van een seizoen. Ontbreken Nederlandse namen of inhoud (bij veel series),
 // dan vult een tweede verzoek ze aan in het Engels.
 const FALLBACK_LANG = 'en-US';
-// Filmgegevens (genres, speelduur, korte inhoud) met het aanbod erbij, voor Kies voor mij.
+// Filmgegevens (genres, leeftijd, korte inhoud) met het aanbod erbij, voor Kies voor mij.
 const movieCache = new Map();
 function getMovie(id) {
   const hit = movieCache.get(id);
   if (hit && Date.now() - hit.at < SHOW_TTL) return hit.p;
-  const p = api(`/movie/${id}`, { language: LANG, append_to_response: 'watch/providers' }).then((movie) => {
+  const p = api(`/movie/${id}`, { language: LANG, append_to_response: 'watch/providers,release_dates' }).then((movie) => {
     const prov = movie['watch/providers']?.results;
     if (prov) providerCache.set('movie:' + id, Promise.resolve(prov));
     return movie;
@@ -1229,6 +1230,7 @@ function shuffle(list) {
 }
 
 const genreIds = (d) => (Array.isArray(d?.genres) ? d.genres.map((g) => g?.id) : d?.genre_ids || []);
+const getDetails = (it) => (it.t === 'tv' ? getShow(it.id) : getMovie(it.id));
 const numericSubs = () => [...state.subs].filter((id) => typeof id === 'number');
 
 function whereMatches(v, where) {
@@ -1257,12 +1259,12 @@ async function listCandidates(ans) {
   const found = await Promise.all(items.map(async (it) => {
     let d;
     try {
-      d = await enqueue(() => (it.t === 'tv' ? getShow(it.id) : getMovie(it.id)));
+      d = await enqueue(() => getDetails(it));
     } catch (e) {
       if (e?.kind === 'auth') throw e;
       return null;
     }
-    if (!Library.moodMatches(it.t, genreIds(d), ans.mood)) return null;
+    if (!Library.moodMatches(it.t, genreIds(d), ans.mood) || !Library.whoMatches(it.t, genreIds(d), d, ans.who)) return null;
     if (it.t === 'tv' && !Library.nextEpisode(it, d, today)) return null;
     // De aflevering zelf zoekt takeMatching, pas als deze serie aan de beurt is.
     return { it, ep: null, show: it.t === 'tv' ? d : null, fromList: true, overview: typeof d.overview === 'string' ? d.overview : '' };
@@ -1282,9 +1284,12 @@ async function freshCandidates(ans) {
       'vote_count.gte': '50',
       include_adult: 'false',
     };
-    const genres = Library.moodGenres(t, ans.mood);
+    // TMDB kan niet "kindergenre én een van deze genres" zoeken. Met kinderen vragen we dus de kindergenres,
+    // en filtert de app zelf op waar je zin in hebt. Daarvoor zijn meer pagina's nodig.
+    const mood = Library.moodGenres(t, ans.mood);
+    const genres = ans.who === 'kids' ? Library.KIDS_GENRES[t] : mood;
     if (genres) params.with_genres = genres.join('|');
-    for (const page of [1, 2]) {
+    for (const page of ans.who === 'kids' && mood ? [1, 2, 3, 4] : [1, 2]) {
       requests.push(api(`/discover/${t}`, { ...params, page }).then((r) => (r.results || []).map((x) => ({ ...x, media_type: t }))));
     }
   }
@@ -1294,7 +1299,7 @@ async function freshCandidates(ans) {
     const it = Library.fromTmdb(r);
     if (!it) continue;
     const k = it.t + ':' + it.id;
-    if (seen.has(k) || lib.items.has(k)) continue;
+    if (seen.has(k) || lib.items.has(k) || !Library.moodMatches(it.t, genreIds(r), ans.mood)) continue;
     seen.add(k);
     out.push({ it, ep: it.t === 'tv' ? { season: 1, episode: 1 } : null, fromList: false, overview: typeof r.overview === 'string' ? r.overview : '' });
   }
@@ -1302,10 +1307,16 @@ async function freshCandidates(ans) {
 }
 
 // De eerste uit de rij die je kunt kijken zoals je antwoordde. De rest blijft in de rij.
-async function takeMatching(queue, where) {
+// Bij iets nieuws kent de app de leeftijd nog niet. Die komt mee met de gegevens van de titel, in één verzoek
+// met het aanbod.
+async function takeMatching(queue, { where, who }) {
   while (queue.length) {
     const c = queue.shift();
     try {
+      if (!c.fromList && who !== 'any') {
+        const d = await enqueue(() => getDetails(c.it));
+        if (!Library.whoMatches(c.it.t, genreIds(d), d, who)) continue;
+      }
       const v = view(await enqueue(() => getProviders(asTmdb(c.it))));
       if (!whereMatches(v, where)) continue;
       if (!c.show) return c;
@@ -1340,13 +1351,13 @@ async function nextPick(restart) {
       if (pick.stage === 'list') {
         pick.list ??= await listCandidates(ans);
         if (run !== pick.run) return;
-        found = await takeMatching(pick.list, ans.where);
+        found = await takeMatching(pick.list, ans);
         if (!found) pick.stage = 'fresh';
       }
       if (!found && pick.stage === 'fresh') {
         pick.fresh ??= await freshCandidates(ans);
         if (run !== pick.run) return;
-        found = await takeMatching(pick.fresh, ans.where);
+        found = await takeMatching(pick.fresh, ans);
         if (!found) pick.stage = 'done';
       }
       // Alles getoond: opnieuw van voren af aan, met dezelfde antwoorden.
