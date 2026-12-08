@@ -2,7 +2,7 @@
 
 Zoek een film of serie en zie meteen waar je hem kunt kijken in het land waar je bent: in een abonnement, gratis, te huur of te koop. Met de schakelaar "Hier te zien" of "In mijn diensten" verberg je wat je toch niet kunt kijken.
 
-Zet titels op je lijst en vink afleveringen af. "Verder" toont per serie de volgende aflevering en waar ze staat, "Nieuw" wat net uit is of binnenkort komt.
+Zet titels op je lijst en vink afleveringen af. "Verder" toont per serie de volgende aflevering en waar ze staat, "Nieuw" wat net uit is of binnenkort komt. Kun je niet kiezen, dan stelt "Kies voor mij" na drie vragen iets voor, eerst uit je lijst.
 
 - Gegevens: JustWatch, via de TMDB-API. Je hebt een gratis, persoonlijk TMDB **API Read Access Token** nodig; dat blijft in je browser.
 - Lokale diensten: per land in `LOCAL` in `app.js`. Ze komen bovenaan in "Mijn diensten". Diensten die TMDB niet kent (in België: Play, Streamz en Arte) krijgen per titel een zoeklink naar hun eigen site. Of de titel daar echt staat, weet de app niet.

@@ -156,32 +156,77 @@ test('uitgezonden afleveringen per seizoen', () => {
   assert.equal(L.airedTotal({}, day), 0);
 });
 
-test('volgende aflevering', () => {
+test('volgende aflevering: de eerste die je nog niet zag', () => {
   const day = '2026-11-15';
   const lib = L.empty();
-  // Niets gezien: seizoen 1, aflevering 1. Specials tellen niet.
-  L.setEpisodes(lib, series, 0, [1], true, NOW);
-  assert.deepEqual(L.nextEpisode(L.get(lib, 'tv', 1396), show, day), { season: 1, episode: 1, left: 20, started: false });
-  // Laatste van seizoen 1 gezien: naar seizoen 2.
-  L.setEpisodes(lib, series, 1, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], true, NOW);
-  assert.deepEqual(L.nextEpisode(L.get(lib, 'tv', 1396), show, day), { season: 2, episode: 1, left: 10, started: true });
-  // Na de verste aflevering, ook als er een gat is.
-  L.setEpisodes(lib, series, 2, [5], true, NOW);
-  assert.deepEqual(L.nextEpisode(L.get(lib, 'tv', 1396), show, day), { season: 2, episode: 6, left: 5, started: true });
-  // Pas in seizoen 3 begonnen.
-  const late = L.empty();
-  L.setEpisodes(late, series, 3, [1], true, NOW);
-  assert.deepEqual(L.nextEpisode(L.get(late, 'tv', 1396), show, day), { season: 3, episode: 2, left: 1, started: true });
-  // Bij: alles wat uit is, gezien.
-  L.setEpisodes(late, series, 3, [2], true, NOW);
-  assert.equal(L.nextEpisode(L.get(late, 'tv', 1396), show, day), null);
-  // Seizoen helemaal gezien, volgend seizoen nog niet uit.
-  const done = { ...show, last_episode_to_air: { season_number: 2, episode_number: 8, air_date: '2021-03-01' } };
-  const lib2 = L.empty();
-  L.setEpisodes(lib2, series, 2, [8], true, NOW);
-  assert.equal(L.nextEpisode(L.get(lib2, 'tv', 1396), done, day), null);
-  // Niet op de lijst: begin bij het begin.
+  const next = (l) => L.nextEpisode(L.get(l, 'tv', 1396), show, day);
+  // Niet op de lijst, of niets gezien: seizoen 1, aflevering 1. Specials tellen niet.
   assert.deepEqual(L.nextEpisode(null, show, day), { season: 1, episode: 1, left: 20, started: false });
+  L.setEpisodes(lib, series, 0, [1], true, NOW);
+  assert.deepEqual(next(lib), { season: 1, episode: 1, left: 20, started: false });
+  // Een overgeslagen aflevering komt eerst, ook al zag je er verder.
+  L.setEpisodes(lib, series, 1, [1, 2, 3, 5], true, NOW);
+  assert.deepEqual(next(lib), { season: 1, episode: 4, left: 16, started: true });
+  // Die ook gezien: de volgende na afl. 5.
+  L.setEpisodes(lib, series, 1, [4], true, NOW);
+  assert.deepEqual(next(lib), { season: 1, episode: 6, left: 15, started: true });
+  // Seizoen 1 helemaal gezien: naar seizoen 2.
+  L.setEpisodes(lib, series, 1, [6, 7, 8, 9, 10], true, NOW);
+  assert.deepEqual(next(lib), { season: 2, episode: 1, left: 10, started: true });
+  // Pas in seizoen 3 ingestapt: toch seizoen 1, aflevering 1.
+  const late = L.empty();
+  L.setEpisodes(late, series, 3, [1, 2], true, NOW);
+  assert.deepEqual(next(late), { season: 1, episode: 1, left: 18, started: true });
+  // Alles wat uit is, gezien. Seizoen 3 loopt nog.
+  L.setEpisodes(lib, series, 2, [1, 2, 3, 4, 5, 6, 7, 8], true, NOW);
+  L.setEpisodes(lib, series, 3, [1, 2], true, NOW);
+  assert.equal(next(lib), null);
+  // Nog niets uitgezonden.
+  assert.equal(L.nextEpisode(null, { seasons: [{ season_number: 1, episode_count: 8, air_date: '2027-01-01' }] }, day), null);
+});
+
+test('volgende aflevering: nummers die doortellen over de seizoenen', () => {
+  const day = '2026-11-15';
+  // Zoals One Piece: seizoen 2 begint bij aflevering 62.
+  const long = {
+    seasons: [{ season_number: 1, episode_count: 61, air_date: '1999-10-20' }, { season_number: 2, episode_count: 16, air_date: '2001-03-21' }, { season_number: 3, episode_count: 14, air_date: '2001-08-19' }],
+    last_episode_to_air: { season_number: 3, episode_number: 91, air_date: '2001-12-09' },
+  };
+  const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  assert.equal(L.airedCount(long, 3, day), 14);
+  const lib = L.empty();
+  L.setEpisodes(lib, series, 1, range(1, 61), true, NOW);
+  L.setEpisodes(lib, series, 2, [62, 63], true, NOW);
+  const item = L.get(lib, 'tv', 1396);
+  // Met de echte nummers van seizoen 2: aflevering 64, niet 1.
+  assert.deepEqual(L.nextEpisode(item, long, day, new Map([[2, range(62, 77)]])), { season: 2, episode: 64, left: 28, started: true });
+  // Seizoen 2 helemaal gezien: verder in seizoen 3.
+  L.setEpisodes(lib, series, 2, range(62, 77), true, NOW);
+  const known = new Map([[2, range(62, 77)], [3, range(78, 91)]]);
+  assert.deepEqual(L.nextEpisode(item, long, day, known), { season: 3, episode: 78, left: 14, started: true });
+  L.setEpisodes(lib, series, 3, range(78, 91), true, NOW);
+  assert.equal(L.nextEpisode(item, long, day, known), null);
+  // Eén gemist in seizoen 1: de andere seizoenen zijn niet geladen, maar tellen niet mee als "nog te zien".
+  L.setEpisodes(lib, series, 1, [5], false, NOW);
+  assert.deepEqual(L.nextEpisode(item, long, day, new Map([[1, range(1, 61)]])), { season: 1, episode: 5, left: 1, started: true });
+});
+
+test('volgende aflevering: aantal bij TMDB loopt achter op de laatste aflevering', () => {
+  const late = { seasons: [{ season_number: 1, episode_count: 8, air_date: '2026-01-01' }], last_episode_to_air: { season_number: 1, episode_number: 9, air_date: '2026-03-01' } };
+  const lib = L.empty();
+  L.setEpisodes(lib, series, 1, [1, 2, 3, 4, 5, 6, 7, 8], true, NOW);
+  assert.equal(L.nextEpisode(L.get(lib, 'tv', 1396), late, '2026-11-15').episode, 9);
+});
+
+test('is een aflevering al uit', () => {
+  const day = '2026-11-15';
+  const ep = (season, episode, date = '') => ({ season, episode, date });
+  assert.ok(L.isOut(ep(3, 2, '2026-11-08'), show, day));
+  assert.ok(!L.isOut(ep(3, 3, '2026-11-22'), show, day));
+  assert.ok(L.isOut(ep(1, 4), show, day));
+  assert.ok(L.isOut(ep(3, 1), show, day));
+  assert.ok(!L.isOut(ep(3, 4), show, day));
+  assert.ok(!L.isOut(ep(1, 1), {}, day));
 });
 
 test('nieuwe afleveringen: de laatste 14 dagen en binnenkort', () => {
@@ -228,4 +273,19 @@ test('aflevering: Engelse naam en inhoud als de Nederlandse ontbreken', () => {
     ['', undefined, '', undefined],
   ]);
   assert.equal(nl[0].name, 'Aflevering 1');
+});
+
+test('kies voor mij: zin als genres', () => {
+  assert.equal(L.moodGenres('movie', 'any'), null);
+  assert.ok(L.moodMatches('movie', [99], 'any'));
+  assert.ok(L.moodMatches('movie', [12, 35], 'lachen'));
+  assert.ok(!L.moodMatches('movie', [18], 'lachen'));
+  assert.ok(L.moodMatches('movie', [53], 'spanning'));
+  assert.ok(!L.moodMatches('tv', [53], 'spanning'));
+  assert.ok(L.moodMatches('tv', [10759], 'spanning'));
+  assert.ok(L.moodMatches('tv', [18], 'meeslepend'));
+  assert.ok(!L.moodMatches('tv', undefined, 'meeslepend'));
+  // Onbekende zin telt als "maakt niet uit", zonder via het prototype te gaan.
+  assert.equal(L.moodGenres('movie', 'toString'), null);
+  assert.equal(L.moodGenres('movie', '__proto__'), null);
 });

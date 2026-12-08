@@ -275,14 +275,15 @@ const Library = (() => {
   }
 
   // Hoeveel afleveringen van een seizoen al uitgezonden zijn, volgens last_episode_to_air.
-  // Gaat uit van de nummering 1, 2, 3… zoals bij bijna alle series op TMDB.
+  // Een aantal, geen nummers: bij sommige series telt TMDB door over de seizoenen heen
+  // (One Piece, seizoen 2, begint bij aflevering 62).
   function airedCount(show, season, today) {
     const s = regularSeasons(show).find((x) => x.season === season);
     if (!s) return 0;
     const last = episodeRef(show.last_episode_to_air);
     if (last && last.season >= 1) {
       if (season < last.season) return s.count;
-      if (season === last.season) return Math.min(last.episode, MAX_EPISODES);
+      if (season === last.season) return Math.min(last.episode, s.count || MAX_EPISODES);
       return 0;
     }
     return s.date && s.date <= today ? s.count : 0;
@@ -292,26 +293,54 @@ const Library = (() => {
     return regularSeasons(show).reduce((n, s) => n + airedCount(show, s.season, today), 0);
   }
 
-  // De volgende aflevering: de eerste die al uit is, na de verste die je zag (zoals Trakt).
-  // Wie een serie pas vanaf seizoen 3 bijhoudt, krijgt dus geen seizoen 1 voorgesteld.
-  // `left` telt die aflevering mee; `started` zegt of je al iets zag.
-  function nextEpisode(item, show, today) {
-    let from = { season: 0, episode: 0 };
-    for (const [s, list] of Object.entries(item?.eps || {})) {
-      const season = Number(s);
-      if (season >= 1 && list.length && season > from.season) from = { season, episode: list[list.length - 1] };
-    }
+  // Is deze aflevering (uit /tv/{id}/season/{n}) al uit?
+  function isOut(ep, show, today) {
+    if (ep.date && ep.date <= today) return true;
+    const last = episodeRef(show?.last_episode_to_air);
+    if (!last || last.season < 1) return false;
+    return ep.season < last.season || (ep.season === last.season && ep.episode <= last.episode);
+  }
+
+  // Zolang een seizoen niet geladen is, kennen we de echte nummers niet: neem 1, 2, 3… aan,
+  // met als laatste de aflevering waarvan TMDB zegt dat ze het laatst uitkwam.
+  function guessNumbers(show, season, today) {
+    const n = airedCount(show, season, today);
+    const list = Array.from({ length: n }, (_, i) => i + 1);
+    const last = episodeRef(show?.last_episode_to_air);
+    if (n && last?.season === season && last.episode > n) list[n - 1] = last.episode;
+    return list;
+  }
+
+  // De volgende aflevering: de eerste die al uit is en die je nog niet zag, ook als je er een oversloeg.
+  // Voor Verder en voor Kies voor mij. `known` geeft per geladen seizoen de echte nummers die al uit zijn;
+  // staat het gevonden seizoen daar niet in, dan is het antwoord een gok en moet dat seizoen eerst geladen worden.
+  // `left` telt alle niet-geziene afleveringen die al uit zijn; `started` zegt of je al iets zag.
+  function nextEpisode(item, show, today, known = new Map()) {
     let next = null;
     let left = 0;
-    for (const s of regularSeasons(show)) {
-      if (s.season < from.season) continue;
-      const aired = airedCount(show, s.season, today);
-      const first = s.season === from.season ? from.episode + 1 : 1;
-      if (first > aired) continue;
-      next ||= { season: s.season, episode: first };
-      left += aired - first + 1;
+    for (const { season } of regularSeasons(show)) {
+      const seen = new Set(item?.eps?.[season] || []);
+      const out = known.get(season) || guessNumbers(show, season, today);
+      const open = out.filter((episode) => !seen.has(episode));
+      if (open.length) next ||= { season, episode: open[0] };
+      // Niet geladen: de nummers zijn een gok, maar de aantallen kloppen wel.
+      left += known.has(season) ? open.length : Math.max(0, out.length - seen.size);
     }
-    return next ? { ...next, left, started: from.season > 0 } : null;
+    return next ? { ...next, left, started: seenCount(item) > 0 } : null;
+  }
+
+  /* ---------- Kies voor mij: "Waar heb je zin in?" als genres van TMDB ---------- */
+
+  // Films en series hebben bij TMDB deels andere genres (series: geen thriller, wel "Action & Adventure").
+  const MOODS = {
+    lachen: { movie: [35], tv: [35] },
+    spanning: { movie: [28, 53, 80, 9648, 27], tv: [80, 9648, 10759] },
+    meeslepend: { movie: [18, 10749, 36, 10752], tv: [18] },
+  };
+  const moodGenres = (t, mood) => (Object.hasOwn(MOODS, mood) && MOODS[mood][t]) || null;
+  function moodMatches(t, genreIds, mood) {
+    const wanted = moodGenres(t, mood);
+    return !wanted || (Array.isArray(genreIds) && genreIds.some((id) => wanted.includes(id)));
   }
 
   function addDays(ymd, n) {
@@ -341,7 +370,8 @@ const Library = (() => {
     APP, MAX_BYTES, MAX_ITEMS, LibraryError,
     empty, parse, fromJSON, toJSON, merge, fromTmdb,
     get, add, remove, setWatched, setEpisodes, isSeen, seenCount,
-    regularSeasons, episodeRef, hasName, lacksText, fillText, airedCount, airedTotal, nextEpisode, newEpisodes, addDays, today,
+    regularSeasons, episodeRef, hasName, lacksText, fillText, airedCount, airedTotal, isOut, nextEpisode, newEpisodes, addDays, today,
+    moodGenres, moodMatches,
   };
 })();
 

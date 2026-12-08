@@ -28,6 +28,41 @@ Bij elke versie:
 
 Wat besproken is maar nog niet gebouwd, staat in [BACKLOG.md](BACKLOG.md).
 
+## 1.3.0 — 2026-12-08
+
+**Kies voor mij.** Er komt een tabblad bij, dus het tweede cijfer.
+
+- **Nieuw tabblad "Kies voor mij"**, rechts in de tabbalk. Drie vragen, elk
+  met "Maakt niet uit":
+  - **Waar heb je zin in?** Lachen, spanning of iets meeslepends. De app
+    kijkt naar de genres bij TMDB.
+  - **Film of serie?**
+  - **Waar kijk je?** In mijn diensten, mijn diensten of gratis, of maakt
+    niet uit (dan tellen huren en kopen mee).
+
+  De app onthoudt je antwoorden.
+- **Eerst uit Mijn lijst:** een film die je nog niet zag, of een serie met
+  een aflevering die je nog niet zag, in willekeurige volgorde. **Iets
+  anders** toont de volgende. Past er niets meer uit je lijst, dan stelt de
+  app iets nieuws voor: populaire titels bij TMDB die in je land te zien zijn.
+  Wie alles gezien heeft, begint opnieuw.
+- **Bij een serie** stelt de app altijd de eerste aflevering voor die je nog
+  niet zag, ook als je er een oversloeg. Tik erop voor de korte inhoud.
+- **Verder volgt nu dezelfde regel.** In 1.2.0 kwam de volgende aflevering na
+  de verste die je zag. Wie bij seizoen 3 instapte, krijgt nu dus seizoen 1
+  voorgesteld. Zag je die seizoenen al, zet ze dan op **Alles gezien**.
+- **Correctie: series waarvan de nummers doortellen.** Bij sommige series
+  begint een seizoen bij TMDB niet bij aflevering 1; seizoen 2 van One Piece
+  begint bij 62. De app ging in 1.2.0 altijd uit van 1, 2, 3… Daardoor kon
+  Verder een verkeerde aflevering tonen, en vinkte **Alles gezien** op een
+  dichtgeklapt seizoen nummers af die niet bestaan. Nu haalt de app eerst de
+  echte nummers op. Deed je dat in 1.2.0 bij zo'n serie, klap het seizoen dan
+  open en tik nog eens op **Alles gezien**.
+- **Privacy:** welke diensten je hebt, gaat niet naar TMDB. Voor iets nieuws
+  vraagt de app populaire titels op per genre, en controleert ze zelf of een
+  titel in jouw diensten zit.
+- Play, Streamz en Arte tellen niet mee: TMDB weet niet wat daar staat.
+
 ## 1.2.0 — 2026-11-15
 
 **Volgen, zoals TV Time.** Er komen een tabbalk en knoppen bij, dus het

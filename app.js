@@ -1,7 +1,7 @@
 'use strict';
 
 // Ook in index.html (?v= achter app.css, library.js en app.js) en in CHANGELOG.md.
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LANG = 'nl-NL';
@@ -72,7 +72,19 @@ function languageCountry() {
 }
 
 const AVAIL = ['all', 'here', 'mine'];
-const TABS = { ontdek: '#list', lijst: '#lib', verder: '#next', nieuw: '#new' };
+const TABS = { ontdek: '#list', lijst: '#lib', verder: '#next', nieuw: '#new', kies: '#pick' };
+// Kies voor mij: de drie vragen en hun antwoorden. De eerste is telkens "maakt niet uit".
+const PICK = {
+  mood: ['any', 'lachen', 'spanning', 'meeslepend'],
+  type: ['any', 'movie', 'tv'],
+  where: ['any', 'mine', 'free'],
+};
+function loadPickAnswers() {
+  const saved = store.get('pick', null);
+  const out = {};
+  for (const [q, options] of Object.entries(PICK)) out[q] = options.includes(saved?.[q]) ? saved[q] : options[0];
+  return out;
+}
 
 const state = {
   token: store.get('token', ''),
@@ -80,6 +92,7 @@ const state = {
   subs: new Set(store.get('subs', [])),
   avail: AVAIL.includes(store.get('avail')) ? store.get('avail') : 'all',
   tab: Object.hasOwn(TABS, store.get('tab')) ? store.get('tab') : 'ontdek',
+  pick: loadPickAnswers(),
   type: 'all',
   query: '',
   regions: null,
@@ -247,6 +260,21 @@ function getShow(id) {
 // De afleveringen van een seizoen. Ontbreken Nederlandse namen of inhoud (bij veel series),
 // dan vult een tweede verzoek ze aan in het Engels.
 const FALLBACK_LANG = 'en-US';
+// Filmgegevens (genres, speelduur, korte inhoud) met het aanbod erbij, voor Kies voor mij.
+const movieCache = new Map();
+function getMovie(id) {
+  const hit = movieCache.get(id);
+  if (hit && Date.now() - hit.at < SHOW_TTL) return hit.p;
+  const p = api(`/movie/${id}`, { language: LANG, append_to_response: 'watch/providers' }).then((movie) => {
+    const prov = movie['watch/providers']?.results;
+    if (prov) providerCache.set('movie:' + id, Promise.resolve(prov));
+    return movie;
+  });
+  p.catch(() => movieCache.delete(id));
+  movieCache.set(id, { at: Date.now(), p });
+  return p;
+}
+
 const seasonCache = new Map();
 function getSeason(id, season) {
   const key = id + ':' + season;
@@ -267,6 +295,18 @@ function getSeason(id, season) {
   p.catch(() => seasonCache.delete(key));
   seasonCache.set(key, { at: Date.now(), p });
   return p;
+}
+
+// De volgende aflevering van een serie op je lijst, met de echte afleveringsnummers van TMDB.
+// Laadt een seizoen pas als daar volgens het aantal nog iets te zien is.
+async function findNext(it, show, today) {
+  const known = new Map();
+  for (;;) {
+    const next = Library.nextEpisode(Library.get(lib, 'tv', it.id) || it, show, today, known);
+    if (!next || known.has(next.season)) return next;
+    const eps = await enqueue(() => getSeason(it.id, next.season));
+    known.set(next.season, eps.filter((ep) => Library.isOut(ep, show, today)).map((ep) => ep.episode));
+  }
 }
 
 // Aanbod laden voor een kaart of rij. `lazy`: pas als ze bijna in beeld komt (Mijn lijst kan lang zijn).
@@ -645,22 +685,39 @@ function seasonRow(meta, show, s, today) {
   const el = h('li', { class: 'season' }, h('div', { class: 'season-head' }, toggle, allBtn), list);
   const boxes = new Map();
   let episodes = null;
-  let loading = false;
+  let loading = null;
 
-  const isOut = (ep) => ep.episode <= aired || Boolean(ep.date && ep.date <= today);
-  // De afleveringen die al uit zijn. Zolang de lijst niet geladen is: 1 tot en met `aired`.
-  const airedList = () => (episodes
-    ? episodes.filter(isOut).map((ep) => ep.episode)
-    : Array.from({ length: aired }, (_, i) => i + 1));
+  const isOut = (ep) => Library.isOut(ep, show, today);
+  const airedList = () => episodes.filter(isOut).map((ep) => ep.episode);
 
   function sync() {
     const it = Library.get(lib, 'tv', meta.id);
-    const nums = airedList();
-    const seen = nums.filter((e) => Library.isSeen(it, s.season, e)).length;
-    count.textContent = nums.length ? `${seen}/${nums.length}` : 'nog niet uit';
-    allBtn.disabled = !nums.length;
-    allBtn.setAttribute('aria-pressed', String(nums.length > 0 && seen === nums.length));
+    // Zolang het seizoen niet geladen is, kennen we alleen het aantal, niet de nummers.
+    const nums = episodes && airedList();
+    const total = nums ? nums.length : aired;
+    const seen = nums
+      ? nums.filter((e) => Library.isSeen(it, s.season, e)).length
+      : Math.min(Library.seenCount(it, s.season), total);
+    count.textContent = total ? `${seen}/${total}` : 'nog niet uit';
+    allBtn.disabled = !total;
+    allBtn.setAttribute('aria-pressed', String(total > 0 && seen === total));
     for (const [e, box] of boxes) box.checked = Library.isSeen(it, s.season, e);
+  }
+
+  function load() {
+    loading ||= getSeason(meta.id, s.season)
+      .then((eps) => {
+        episodes = eps;
+        list.replaceChildren(...(eps.length
+          ? eps.map(epRow)
+          : [h('li', { class: 'hint' }, 'TMDB kent nog geen afleveringen van dit seizoen.')]));
+        sync();
+      })
+      .catch((e) => {
+        loading = null;
+        throw e;
+      });
+    return loading;
   }
 
   // Vinkje links om af te vinken; tik op de naam voor de korte inhoud.
@@ -688,27 +745,34 @@ function seasonRow(meta, show, s, today) {
     const open = toggle.getAttribute('aria-expanded') !== 'true';
     toggle.setAttribute('aria-expanded', String(open));
     list.hidden = !open;
-    if (!open || episodes || loading) return;
-    loading = true;
+    if (!open || episodes) return;
     list.replaceChildren(h('li', { class: 'hint' }, 'Afleveringen laden…'));
     try {
-      episodes = await getSeason(meta.id, s.season);
-      list.replaceChildren(...(episodes.length
-        ? episodes.map(epRow)
-        : [h('li', { class: 'hint' }, 'TMDB kent nog geen afleveringen van dit seizoen.')]));
-      sync();
+      await load();
     } catch (e) {
       list.replaceChildren(h('li', { class: 'hint' }, MESSAGES[e.kind] || MESSAGES.http));
-    } finally {
-      loading = false;
     }
   });
 
-  allBtn.addEventListener('click', () => {
-    const nums = airedList();
+  // Vinkt de echte afleveringsnummers aan, dus het seizoen moet eerst geladen zijn.
+  allBtn.addEventListener('click', async () => {
     const on = allBtn.getAttribute('aria-pressed') !== 'true';
-    if (!on && nums.length > 1 && !confirm(`Alle afleveringen van seizoen ${s.season} weer op “niet gezien” zetten?`)) return;
-    libEdit(() => Library.setEpisodes(lib, meta, s.season, nums, on, Date.now()));
+    if (!on) {
+      const marked = Library.get(lib, 'tv', meta.id)?.eps[s.season] || [];
+      if (marked.length > 1 && !confirm(`Alle afleveringen van seizoen ${s.season} weer op “niet gezien” zetten?`)) return;
+      libEdit(() => Library.setEpisodes(lib, meta, s.season, marked, false, Date.now()));
+      return;
+    }
+    allBtn.disabled = true;
+    try {
+      await load();
+      const nums = airedList();
+      if (nums.length) libEdit(() => Library.setEpisodes(lib, meta, s.season, nums, true, Date.now()));
+    } catch (e) {
+      handleError(e);
+    } finally {
+      sync();
+    }
   });
 
   sync();
@@ -956,7 +1020,7 @@ function buildRow(it) {
 }
 
 // Verder kijken: de volgende aflevering, met "Gezien" om door te schuiven en één stap terug.
-function progressRow(it, show, today) {
+function progressRow(it, show, today, first) {
   const row = buildRow(it);
   const line = episodeLine(it.id);
   const done = h('span', { class: 'ep-line', hidden: true }, 'Je bent helemaal bij.');
@@ -968,8 +1032,8 @@ function progressRow(it, show, today) {
   let cur = null;
   let last = null;
 
-  function render() {
-    cur = Library.nextEpisode(Library.get(lib, 'tv', it.id), show, today);
+  function render(next) {
+    cur = next;
     seenBtn.hidden = !cur;
     done.hidden = Boolean(cur);
     line.set(cur && { season: cur.season, episode: cur.episode });
@@ -977,16 +1041,34 @@ function progressRow(it, show, today) {
       left.textContent = '';
       return;
     }
-    left.textContent = cur.left > 1 ? `Nog ${cur.left} afleveringen die al uit zijn` : 'De laatste die al uit is';
+    left.textContent = cur.left > 1 ? `Nog ${cur.left} afleveringen die al uit zijn` : 'De laatste die je nog niet zag';
+  }
+
+  // Na een wijziging de volgende zoeken. Dat kan een nieuw seizoen laden; intussen kun je niet dubbel tikken.
+  async function update() {
+    seenBtn.disabled = true;
+    undoBtn.disabled = true;
+    try {
+      render(await findNext(it, show, today));
+    } catch (e) {
+      // Het volgende seizoen laadde niet. De wijziging zelf is bewaard.
+      render(null);
+      done.hidden = true;
+      left.textContent = 'De volgende aflevering kon niet geladen worden. Tik op Verder om opnieuw te proberen.';
+      if (e?.kind === 'auth') handleError(e);
+    } finally {
+      seenBtn.disabled = false;
+      undoBtn.disabled = false;
+    }
   }
 
   seenBtn.addEventListener('click', () => {
     if (!cur) return;
-    const done = cur;
-    if (!libEdit(() => Library.setEpisodes(lib, metaOf(it), done.season, [done.episode], true, Date.now()))) return;
-    last = done;
+    const seen = cur;
+    if (!libEdit(() => Library.setEpisodes(lib, metaOf(it), seen.season, [seen.episode], true, Date.now()))) return;
+    last = seen;
     undoBtn.hidden = false;
-    render();
+    update();
   });
   undoBtn.addEventListener('click', () => {
     if (!last) return;
@@ -994,9 +1076,9 @@ function progressRow(it, show, today) {
     last = null;
     undoBtn.hidden = true;
     libEdit(() => Library.setEpisodes(lib, metaOf(it), season, [episode], false, Date.now()));
-    render();
+    update();
   });
-  render();
+  render(first);
   return row.el;
 }
 
@@ -1034,7 +1116,9 @@ async function loadShows() {
 
 const plural = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 
-async function renderShows(box, build) {
+// `prepare` laadt eerst wat er nog nodig is. `build` is bewust niet async: een rij haalt haar aanbod
+// alleen op als ze op de pagina staat, dus opbouwen en plaatsen moeten in één keer gebeuren.
+async function renderShows(box, build, prepare) {
   const run = ++viewRun;
   rows = [];
   if (![...lib.items.values()].some((i) => i.t === 'tv')) {
@@ -1044,8 +1128,13 @@ async function renderShows(box, build) {
   box.replaceChildren(h('p', { class: 'hint' }, 'Je series laden…'));
   const shows = await loadShows();
   if (run !== viewRun) return;
+  const today = Library.today();
+  if (prepare) {
+    await prepare(shows, today);
+    if (run !== viewRun) return;
+  }
   const failed = shows.filter((s) => s.err).length;
-  const parts = build(shows.filter((s) => s.show), Library.today());
+  const parts = build(shows.filter((s) => !s.err), today);
   if (failed) parts.push(h('p', { class: 'hint' }, `${plural(failed, 'serie kon', 'series konden')} niet geladen worden. Probeer het later opnieuw.`));
   box.replaceChildren(...parts);
 }
@@ -1056,20 +1145,26 @@ function renderNext() {
     const fresh = [];
     let done = 0;
     let waiting = 0;
-    for (const { it, show } of shows) {
-      const next = Library.nextEpisode(it, show, today);
-      if (next) (next.started ? started : fresh).push({ it, show });
+    for (const { it, show, next } of shows) {
+      if (next) (next.started ? started : fresh).push({ it, show, next });
       else if (Library.airedTotal(show, today)) done++;
       else waiting++;
     }
     started.sort((a, b) => b.it.touched - a.it.touched);
     fresh.sort((a, b) => b.it.added - a.it.added);
     const parts = [];
-    if (started.length) parts.push(group('Verder kijken', started.map(({ it, show }) => progressRow(it, show, today))));
-    if (fresh.length) parts.push(group('Nog niet begonnen', fresh.map(({ it, show }) => progressRow(it, show, today))));
+    if (started.length) parts.push(group('Verder kijken', started.map(({ it, show, next }) => progressRow(it, show, today, next))));
+    if (fresh.length) parts.push(group('Nog niet begonnen', fresh.map(({ it, show, next }) => progressRow(it, show, today, next))));
     if (done) parts.push(h('p', { class: 'hint' }, `Bij ${plural(done, 'serie', 'series')} ben je helemaal bij. Nieuwe afleveringen zie je bij Nieuw.`));
     if (waiting) parts.push(h('p', { class: 'hint' }, `${plural(waiting, 'serie is', 'series zijn')} nog niet begonnen met uitzenden.`));
     return parts;
+  }, async (shows, today) => {
+    const loaded = shows.filter((s) => s.show);
+    await Promise.all(loaded.map(async (s) => {
+      try { s.next = await findNext(s.it, s.show, today); } catch (e) { s.err = e; }
+    }));
+    const auth = loaded.find((s) => s.err?.kind === 'auth');
+    if (auth) handleError(auth.err);
   });
 }
 
@@ -1114,7 +1209,194 @@ function setTab(tab) {
   window.scrollTo(0, 0);
   if (tab === 'lijst') renderLib();
   else if (tab === 'verder') renderNext();
-  else renderNew();
+  else if (tab === 'nieuw') renderNew();
+  else syncPickAnswers();
+}
+
+/* ---------- Kies voor mij ---------- */
+
+// Eerst uit Mijn lijst, in willekeurige volgorde. Past daar niets meer, dan iets nieuws:
+// populaire titels bij TMDB die in je land te zien zijn. Welke diensten je hebt, gaat niet naar TMDB:
+// dat controleert de app zelf, per titel.
+const pick = { key: '', stage: 'list', list: null, fresh: null, shown: 0, run: 0 };
+
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+const genreIds = (d) => (Array.isArray(d?.genres) ? d.genres.map((g) => g?.id) : d?.genre_ids || []);
+const numericSubs = () => [...state.subs].filter((id) => typeof id === 'number');
+
+function whereMatches(v, where) {
+  if (where === 'mine') return v.mine.length > 0;
+  if (where === 'free') return v.mine.length > 0 || v.lanes.free.length > 0;
+  return v.any;
+}
+
+function syncPickAnswers() {
+  document.querySelectorAll('[data-pick]').forEach((b) => {
+    const [q, value] = b.dataset.pick.split(':');
+    b.setAttribute('aria-pressed', String(state.pick[q] === value));
+  });
+}
+
+function setPickAnswer(q, value) {
+  if (!PICK[q]?.includes(value)) return;
+  state.pick[q] = value;
+  store.set('pick', state.pick);
+  syncPickAnswers();
+}
+
+async function listCandidates(ans) {
+  const today = Library.today();
+  const items = [...lib.items.values()].filter((it) => (ans.type === 'any' || it.t === ans.type) && !(it.t === 'movie' && it.watched));
+  const found = await Promise.all(items.map(async (it) => {
+    let d;
+    try {
+      d = await enqueue(() => (it.t === 'tv' ? getShow(it.id) : getMovie(it.id)));
+    } catch (e) {
+      if (e?.kind === 'auth') throw e;
+      return null;
+    }
+    if (!Library.moodMatches(it.t, genreIds(d), ans.mood)) return null;
+    if (it.t === 'tv' && !Library.nextEpisode(it, d, today)) return null;
+    // De aflevering zelf zoekt takeMatching, pas als deze serie aan de beurt is.
+    return { it, ep: null, show: it.t === 'tv' ? d : null, fromList: true, overview: typeof d.overview === 'string' ? d.overview : '' };
+  }));
+  return shuffle(found.filter(Boolean));
+}
+
+async function freshCandidates(ans) {
+  const types = ans.type === 'any' ? ['movie', 'tv'] : [ans.type];
+  const requests = [];
+  for (const t of types) {
+    const params = {
+      language: LANG,
+      watch_region: state.country.code,
+      with_watch_monetization_types: ans.where === 'any' ? 'flatrate|free|ads|rent|buy' : 'flatrate|free|ads',
+      sort_by: 'popularity.desc',
+      'vote_count.gte': '50',
+      include_adult: 'false',
+    };
+    const genres = Library.moodGenres(t, ans.mood);
+    if (genres) params.with_genres = genres.join('|');
+    for (const page of [1, 2]) {
+      requests.push(api(`/discover/${t}`, { ...params, page }).then((r) => (r.results || []).map((x) => ({ ...x, media_type: t }))));
+    }
+  }
+  const seen = new Set();
+  const out = [];
+  for (const r of (await Promise.all(requests)).flat()) {
+    const it = Library.fromTmdb(r);
+    if (!it) continue;
+    const k = it.t + ':' + it.id;
+    if (seen.has(k) || lib.items.has(k)) continue;
+    seen.add(k);
+    out.push({ it, ep: it.t === 'tv' ? { season: 1, episode: 1 } : null, fromList: false, overview: typeof r.overview === 'string' ? r.overview : '' });
+  }
+  return shuffle(out);
+}
+
+// De eerste uit de rij die je kunt kijken zoals je antwoordde. De rest blijft in de rij.
+async function takeMatching(queue, where) {
+  while (queue.length) {
+    const c = queue.shift();
+    try {
+      const v = view(await enqueue(() => getProviders(asTmdb(c.it))));
+      if (!whereMatches(v, where)) continue;
+      if (!c.show) return c;
+      c.ep = await findNext(c.it, c.show, Library.today());
+      if (c.ep) return c;
+    } catch (e) {
+      if (e?.kind === 'auth') throw e;
+    }
+  }
+  return null;
+}
+
+async function nextPick(restart) {
+  const run = ++pick.run;
+  const ans = { ...state.pick };
+  const key = JSON.stringify(ans);
+  const msg = $('#pick-msg');
+  const box = $('#pick-result');
+  if (restart || key !== pick.key) Object.assign(pick, { key, stage: 'list', list: null, fresh: null, shown: 0 });
+  if (ans.where !== 'any' && !numericSubs().length) {
+    box.replaceChildren();
+    msg.textContent = 'Je hebt nog geen diensten aangevinkt. Kies ze via Mijn diensten bovenaan, of antwoord “Maakt niet uit” bij “Waar kijk je?”.';
+    return;
+  }
+  $('#pick-btn').disabled = true;
+  $('#pick-again').disabled = true;
+  msg.textContent = 'Even kiezen…';
+  let note = '';
+  try {
+    let found = null;
+    for (let round = 0; !found && round < 2; round++) {
+      if (pick.stage === 'list') {
+        pick.list ??= await listCandidates(ans);
+        if (run !== pick.run) return;
+        found = await takeMatching(pick.list, ans.where);
+        if (!found) pick.stage = 'fresh';
+      }
+      if (!found && pick.stage === 'fresh') {
+        pick.fresh ??= await freshCandidates(ans);
+        if (run !== pick.run) return;
+        found = await takeMatching(pick.fresh, ans.where);
+        if (!found) pick.stage = 'done';
+      }
+      // Alles getoond: opnieuw van voren af aan, met dezelfde antwoorden.
+      if (!found && pick.shown) {
+        Object.assign(pick, { stage: 'list', list: null, fresh: null, shown: 0 });
+        note = 'Dat waren alle titels die passen. De app begint opnieuw.';
+      } else if (!found) {
+        break;
+      }
+    }
+    if (run !== pick.run) return;
+    if (!found) {
+      box.replaceChildren();
+      msg.textContent = 'Niets gevonden dat bij je antwoorden past. Probeer “Maakt niet uit” bij een van de vragen.';
+      return;
+    }
+    pick.shown++;
+    showPick(found);
+    msg.textContent = note;
+  } catch (e) {
+    if (run !== pick.run) return;
+    msg.textContent = MESSAGES[e?.kind] || MESSAGES.http;
+    if (e?.kind === 'auth') handleError(e);
+  } finally {
+    if (run === pick.run) {
+      $('#pick-btn').disabled = false;
+      $('#pick-again').disabled = false;
+    }
+  }
+}
+
+function showPick(c) {
+  const row = buildRow(c.it);
+  const kind = c.it.t === 'tv' ? 'Serie' : 'Film';
+  row.lines.append(
+    h('span', { class: 'meta' }, [kind, c.it.year].filter(Boolean).join(' · ')),
+    h('span', { class: 'pick-why' }, c.fromList ? 'Uit je lijst' : 'Nieuw voor jou, populair bij TMDB'));
+  if (c.ep) {
+    const line = episodeLine(c.it.id);
+    row.lines.append(line.btn, line.body);
+    line.set(c.ep);
+  } else if (c.overview) {
+    row.lines.append(h('p', { class: 'overview pick-overview' }, c.overview));
+  }
+  const actions = libActions(metaOf(c.it));
+  actions.el.addEventListener('click', () => actions.sync());
+  actions.sync();
+  row.el.append(h('div', { class: 'pick-actions' }, actions.el));
+  $('#pick-result').replaceChildren(row.el);
+  $('#pick-again').hidden = false;
 }
 
 /* ---------- Back-up ---------- */
@@ -1493,6 +1775,14 @@ document.querySelectorAll('.tabbar [data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => setTab(btn.dataset.tab));
 });
 $('#export-btn').addEventListener('click', exportLib);
+document.querySelectorAll('[data-pick]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const [q, value] = btn.dataset.pick.split(':');
+    setPickAnswer(q, value);
+  });
+});
+$('#pick-btn').addEventListener('click', () => nextPick(true));
+$('#pick-again').addEventListener('click', () => nextPick(false));
 $('#import-btn').addEventListener('click', () => $('#import-file').click());
 $('#import-file').addEventListener('change', (e) => {
   const file = e.target.files?.[0];
