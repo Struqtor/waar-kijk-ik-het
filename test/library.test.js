@@ -1,6 +1,6 @@
 'use strict';
 
-// Draaien: node --test test/
+// Draaien: node --test test/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('../library.js');
@@ -273,6 +273,36 @@ test('aflevering: Engelse naam en inhoud als de Nederlandse ontbreken', () => {
     ['', undefined, '', undefined],
   ]);
   assert.equal(nl[0].name, 'Aflevering 1');
+});
+
+test('taal van titels', () => {
+  const lib = L.empty();
+  // Zonder taal: Nederlands. Onbekende talen vallen weg.
+  assert.equal(L.langOf(L.add(lib, movie, NOW)), 'nl');
+  assert.ok(!('lang' in L.fromTmdb({ media_type: 'tv', id: 5, name: 'X' }, 'nl')));
+  assert.ok(!('lang' in L.parse(backup([{ ...movie, lang: 'xx' }])).lib.items.get('movie:603')));
+  const item = L.setEpisodes(lib, series, 1, [1, 2], true, NOW);
+  // Naar het Frans: titel en affiche mee, voortgang blijft.
+  assert.ok(L.retitle(item, { id: 1396, name: 'Titre', poster_path: '/fr.jpg', first_air_date: '2008-01-20' }, 'fr'));
+  assert.deepEqual({ ...item }, { ...item, title: 'Titre', poster: '/fr.jpg', lang: 'fr', eps: { 1: [1, 2] }, added: NOW });
+  // Al in die taal, of geen titel gekregen: niets doen.
+  assert.ok(!L.retitle(item, { name: 'Autre' }, 'fr'));
+  assert.ok(!L.retitle(item, {}, 'nl'));
+  assert.ok(!L.retitle(null, { name: 'X' }, 'nl'));
+  assert.equal(item.title, 'Titre');
+  // Bewaren en terugzetten houdt de taal bij de titel; samenvoegen ook.
+  const saved = JSON.stringify(L.toJSON(lib));
+  assert.equal(L.get(L.parse(saved).lib, 'tv', 1396).lang, 'fr');
+  L.merge(lib, L.parse(backup([{ ...series, eps: { 2: [1] } }])).lib);
+  const merged = L.get(lib, 'tv', 1396);
+  assert.equal(merged.title, 'Breaking Bad');
+  assert.equal(L.langOf(merged), 'nl');
+  assert.deepEqual(merged.eps, { 1: [1, 2], 2: [1] });
+  // En weer terug naar het Nederlands.
+  L.retitle(merged, { name: 'Titre' }, 'fr');
+  assert.ok(L.retitle(merged, { name: 'Titel' }, 'nl'));
+  assert.ok(!('lang' in merged));
+  assert.ok(!L.hasName(L.episodeRef({ season_number: 1, episode_number: 3, name: 'Épisode 3' })));
 });
 
 test('kies voor mij: voor wie', () => {

@@ -6,41 +6,42 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' https://image.tmdb.org data:; connect-src https://api.themoviedb.org; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Waar kijk ik">
-<title>Waar kijk ik het?</title>
+<meta name="apple-mobile-web-app-title" content="Waar kijk ik" data-t-attr="content:app.short">
+<title data-t="app.name">Waar kijk ik het?</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='18' rx='4' fill='%23141A2C'/%3E%3Crect x='7' y='26' width='4' height='3' rx='1' fill='%231D8A4C'/%3E%3Crect x='12' y='26' width='4' height='3' rx='1' fill='%23B88600'/%3E%3Crect x='17' y='26' width='4' height='3' rx='1' fill='%232E6BD3'/%3E%3Crect x='22' y='26' width='4' height='3' rx='1' fill='%23CF3F37'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.4.0">
-<script src="library.js?v=1.4.0" defer></script>
-<script src="app.js?v=1.4.0" defer></script>
+<link rel="stylesheet" href="app.css?v=1.5.0">
+<script src="i18n.js?v=1.5.0"></script>
+<script src="library.js?v=1.5.0" defer></script>
+<script src="app.js?v=1.5.0" defer></script>
 </head>
 <body data-view="ontdek">
 <header class="top">
   <div class="wrap">
     <div class="bar">
-      <h1>Waar kijk ik het?</h1>
+      <h1 data-t="app.name">Waar kijk ik het?</h1>
       <button id="country-btn" class="pill-btn" type="button" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
         <span id="country-name">…</span>
         <span id="country-src" class="src"></span>
       </button>
-      <button id="settings-btn" class="pill-btn" type="button" aria-haspopup="dialog">Mijn diensten</button>
+      <button id="settings-btn" class="pill-btn" type="button" aria-haspopup="dialog" data-t="top.services">Mijn diensten</button>
     </div>
     <form id="search-form" class="search" role="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Zm5.3-2.2L21 21"/></svg>
-      <label class="sr" for="q">Zoek een film of serie</label>
-      <input id="q" type="search" placeholder="Zoek een film of serie" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <label class="sr" for="q" data-t="top.search">Zoek een film of serie</label>
+      <input id="q" type="search" placeholder="Zoek een film of serie" data-t-attr="placeholder:top.search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
     </form>
     <div class="filters">
-      <div class="seg" role="group" aria-label="Soort">
-        <button type="button" data-type="all" aria-pressed="true">Alles</button>
-        <button type="button" data-type="movie" aria-pressed="false">Films</button>
-        <button type="button" data-type="tv" aria-pressed="false">Series</button>
+      <div class="seg" role="group" aria-label="Soort" data-t-attr="aria-label:top.kind">
+        <button type="button" data-type="all" aria-pressed="true" data-t="top.all">Alles</button>
+        <button type="button" data-type="movie" aria-pressed="false" data-t="top.movies">Films</button>
+        <button type="button" data-type="tv" aria-pressed="false" data-t="top.series">Series</button>
       </div>
-      <div class="seg" role="group" aria-label="Beschikbaarheid">
-        <button type="button" data-avail="all" aria-pressed="true">Alles</button>
-        <button type="button" data-avail="here" aria-pressed="false">Hier te zien</button>
-        <button type="button" data-avail="mine" aria-pressed="false">In mijn diensten</button>
+      <div class="seg" role="group" aria-label="Beschikbaarheid" data-t-attr="aria-label:top.avail">
+        <button type="button" data-avail="all" aria-pressed="true" data-t="top.all">Alles</button>
+        <button type="button" data-avail="here" aria-pressed="false" data-t="top.here">Hier te zien</button>
+        <button type="button" data-avail="mine" aria-pressed="false" data-t="top.mine">In mijn diensten</button>
       </div>
     </div>
   </div>
@@ -49,23 +50,27 @@
 <main>
   <div class="wrap">
     <section id="setup" class="panel" aria-labelledby="setup-title" hidden>
-      <h2 id="setup-title" class="list-title">Eenmalig instellen</h2>
-      <p>De gegevens komen van TMDB, een open filmdatabank die de streaminggegevens van JustWatch doorgeeft. Daarvoor heb je een gratis, persoonlijke sleutel nodig.</p>
+      <div class="seg" role="group" aria-label="Taal" data-t-attr="aria-label:lang.label">
+        <button type="button" data-lang="nl" lang="nl" aria-pressed="true">Nederlands</button>
+        <button type="button" data-lang="fr" lang="fr" aria-pressed="false">Français</button>
+      </div>
+      <h2 id="setup-title" class="list-title" data-t="setup.title">Eenmalig instellen</h2>
+      <p data-t="setup.intro">De gegevens komen van TMDB, een open filmdatabank die de streaminggegevens van JustWatch doorgeeft. Daarvoor heb je een gratis, persoonlijke sleutel nodig.</p>
       <ol class="steps">
-        <li>Maak een gratis account op <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener noreferrer">themoviedb.org</a>.</li>
-        <li>Open <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer">Instellingen › API</a> en vraag een sleutel aan voor persoonlijk gebruik.</li>
-        <li>Kopieer het <strong>API Read Access Token</strong> (de lange sleutel) en plak het hieronder.</li>
+        <li><span data-t="setup.1">Maak een gratis account op</span> <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener noreferrer">themoviedb.org</a>.</li>
+        <li><span data-t="setup.2a">Open</span> <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer" data-t="setup.2link">Instellingen › API</a> <span data-t="setup.2b">en vraag een sleutel aan voor persoonlijk gebruik.</span></li>
+        <li><span data-t="setup.3a">Kopieer het</span> <strong>API Read Access Token</strong> <span data-t="setup.3b">(de lange sleutel) en plak het hieronder.</span></li>
       </ol>
       <form id="token-form" class="token-form" autocomplete="on">
         <!-- Vaste gebruikersnaam, zodat een wachtwoordbeheerder de sleutel als login kan bewaren en invullen. -->
         <input id="token-user" class="sr" type="text" name="username" autocomplete="username" value="TMDB" tabindex="-1" aria-hidden="true">
-        <label for="token-input">TMDB-sleutel</label>
+        <label for="token-input" data-t="token.title">TMDB-sleutel</label>
         <div class="row">
           <input id="token-input" type="password" name="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="eyJhbGciOi…">
-          <button class="btn" type="submit">Opslaan</button>
+          <button class="btn" type="submit" data-t="setup.save">Opslaan</button>
         </div>
-        <p id="token-msg" class="hint" role="status">De sleutel blijft in deze browser en gaat alleen naar api.themoviedb.org. Hij geeft enkel leestoegang.</p>
-        <p class="hint">Bewaar de sleutel in je wachtwoordbeheerder, zoals 1Password, met het adres van deze site als website. Dan vul je hem op elk toestel met één tik in.</p>
+        <p id="token-msg" class="hint" role="status" data-t="setup.privacy">De sleutel blijft in deze browser en gaat alleen naar api.themoviedb.org. Hij geeft enkel leestoegang.</p>
+        <p class="hint" data-t="setup.manager">Bewaar de sleutel in je wachtwoordbeheerder, zoals 1Password, met het adres van deze site als website. Dan vul je hem op elk toestel met één tik in.</p>
       </form>
     </section>
 
@@ -74,31 +79,31 @@
 
     <section id="list" hidden>
       <div class="list-head">
-        <h2 id="list-title" class="list-title">Populair deze week</h2>
-        <ul class="legend" aria-label="Legenda">
-          <li><span class="key key-sub"></span>Abonnement</li>
-          <li><span class="key key-free"></span>Gratis</li>
-          <li><span class="key key-rent"></span>Huren</li>
-          <li><span class="key key-buy"></span>Kopen</li>
+        <h2 id="list-title" class="list-title" data-t="find.popular">Populair deze week</h2>
+        <ul class="legend" aria-label="Legenda" data-t-attr="aria-label:find.legend">
+          <li><span class="key key-sub"></span><span data-t="lane.sub">Abonnement</span></li>
+          <li><span class="key key-free"></span><span data-t="lane.free">Gratis</span></li>
+          <li><span class="key key-rent"></span><span data-t="lane.rent">Huren</span></li>
+          <li><span class="key key-buy"></span><span data-t="lane.buy">Kopen</span></li>
         </ul>
       </div>
       <p id="filter-note" class="hint filter-note" role="status" hidden></p>
       <ol id="results" class="results"></ol>
       <div class="more-row">
-        <button id="more-btn" class="btn btn-ghost" type="button" hidden>Meer laden</button>
+        <button id="more-btn" class="btn btn-ghost" type="button" data-t="find.more" hidden>Meer laden</button>
       </div>
     </section>
 
     <section id="lib" class="view" aria-labelledby="lib-title" hidden>
-      <h2 id="lib-title" class="list-title">Mijn lijst</h2>
-      <p id="home-tip" class="notice" hidden>Tip: zet deze app op je beginscherm, via Deel en dan “Zet op beginscherm”. Safari wist de gegevens van een website die je 7 dagen niet opent; die van een app op je beginscherm niet. De app op je beginscherm begint wel met een eigen, lege lijst: breng je lijst over met een back-up.</p>
+      <h2 id="lib-title" class="list-title" data-t="lib.title">Mijn lijst</h2>
+      <p id="home-tip" class="notice" data-t="lib.homeTip" hidden>Tip: zet deze app op je beginscherm, via Deel en dan “Zet op beginscherm”. Safari wist de gegevens van een website die je 7 dagen niet opent; die van een app op je beginscherm niet. De app op je beginscherm begint wel met een eigen, lege lijst: breng je lijst over met een back-up.</p>
       <div id="lib-items" class="lib-groups"></div>
       <section class="panel backup" aria-labelledby="backup-title">
-        <h3 id="backup-title">Back-up</h3>
-        <p>Je lijst staat alleen op dit toestel, niet op een server. Met een back-up bewaar je hem veilig of zet je hem over naar een ander toestel. Terugzetten voegt samen: er gaat niets verloren.</p>
+        <h3 id="backup-title" data-t="backup.title">Back-up</h3>
+        <p data-t="backup.intro">Je lijst staat alleen op dit toestel, niet op een server. Met een back-up bewaar je hem veilig of zet je hem over naar een ander toestel. Terugzetten voegt samen: er gaat niets verloren.</p>
         <div class="row">
-          <button id="export-btn" class="btn btn-ghost" type="button">Back-up maken</button>
-          <button id="import-btn" class="btn btn-ghost" type="button">Back-up terugzetten</button>
+          <button id="export-btn" class="btn btn-ghost" type="button" data-t="backup.make">Back-up maken</button>
+          <button id="import-btn" class="btn btn-ghost" type="button" data-t="backup.restore">Back-up terugzetten</button>
         </div>
         <input id="import-file" type="file" accept=".json,application/json" hidden>
         <p id="backup-msg" class="hint" role="status"></p>
@@ -106,60 +111,60 @@
     </section>
 
     <section id="next" class="view" aria-labelledby="next-title" hidden>
-      <h2 id="next-title" class="list-title">Verder kijken</h2>
-      <p class="hint">Per serie op je lijst de eerste aflevering die je nog niet zag. Tik op Gezien en je schuift door naar de volgende.</p>
+      <h2 id="next-title" class="list-title" data-t="next.title">Verder kijken</h2>
+      <p class="hint" data-t="next.intro">Per serie op je lijst de eerste aflevering die je nog niet zag. Tik op Gezien en je schuift door naar de volgende.</p>
       <div id="next-items" class="lib-groups"></div>
     </section>
 
     <section id="new" class="view" aria-labelledby="new-title" hidden>
-      <h2 id="new-title" class="list-title">Nieuwe afleveringen</h2>
-      <p class="hint">Van de series op je lijst. De datum is die van de eerste uitzending, meestal in het buitenland. Bij een dienst in jouw land kan een aflevering later komen.</p>
+      <h2 id="new-title" class="list-title" data-t="new.title">Nieuwe afleveringen</h2>
+      <p class="hint" data-t="new.intro">Van de series op je lijst. De datum is die van de eerste uitzending, meestal in het buitenland. Bij een dienst in jouw land kan een aflevering later komen.</p>
       <div id="new-items" class="lib-groups"></div>
     </section>
 
     <section id="pick" class="view" aria-labelledby="pick-title" hidden>
-      <h2 id="pick-title" class="list-title">Kies voor mij</h2>
-      <p class="hint">Kun je niet kiezen? Beantwoord vier vragen en de app kiest uit je lijst. Past daar niets, dan stelt ze iets nieuws voor. Bij een serie krijg je de eerste aflevering die je nog niet zag.</p>
+      <h2 id="pick-title" class="list-title" data-t="pick.title">Kies voor mij</h2>
+      <p class="hint" data-t="pick.intro">Kun je niet kiezen? Beantwoord vier vragen en de app kiest uit je lijst. Past daar niets, dan stelt ze iets nieuws voor. Bij een serie krijg je de eerste aflevering die je nog niet zag.</p>
       <div class="pick-questions">
         <div class="pick-q">
-          <h3 id="pick-q-who">Voor wie?</h3>
+          <h3 id="pick-q-who" data-t="pick.who">Voor wie?</h3>
           <div class="seg seg-wrap" role="group" aria-labelledby="pick-q-who">
-            <button type="button" data-pick="who:adult" aria-pressed="true">Volwassenen</button>
-            <button type="button" data-pick="who:kids" aria-pressed="false">Met kinderen</button>
-            <button type="button" data-pick="who:any" aria-pressed="false">Maakt niet uit</button>
+            <button type="button" data-pick="who:adult" aria-pressed="true" data-t="pick.adult">Volwassenen</button>
+            <button type="button" data-pick="who:kids" aria-pressed="false" data-t="pick.kids">Met kinderen</button>
+            <button type="button" data-pick="who:any" aria-pressed="false" data-t="pick.any">Maakt niet uit</button>
           </div>
-          <p class="hint">“Volwassenen” slaat kinder- en familietitels over, ook die op je lijst.</p>
+          <p class="hint" data-t="pick.whoHint">“Volwassenen” slaat kinder- en familietitels over, ook die op je lijst.</p>
         </div>
         <div class="pick-q">
-          <h3 id="pick-q-mood">Waar heb je zin in?</h3>
+          <h3 id="pick-q-mood" data-t="pick.mood">Waar heb je zin in?</h3>
           <div class="seg seg-wrap" role="group" aria-labelledby="pick-q-mood">
-            <button type="button" data-pick="mood:any" aria-pressed="true">Maakt niet uit</button>
-            <button type="button" data-pick="mood:lachen" aria-pressed="false">Lachen</button>
-            <button type="button" data-pick="mood:spanning" aria-pressed="false">Spanning</button>
-            <button type="button" data-pick="mood:meeslepend" aria-pressed="false">Iets meeslepends</button>
+            <button type="button" data-pick="mood:any" aria-pressed="true" data-t="pick.any">Maakt niet uit</button>
+            <button type="button" data-pick="mood:lachen" aria-pressed="false" data-t="pick.laugh">Lachen</button>
+            <button type="button" data-pick="mood:spanning" aria-pressed="false" data-t="pick.thrill">Spanning</button>
+            <button type="button" data-pick="mood:meeslepend" aria-pressed="false" data-t="pick.drama">Iets meeslepends</button>
           </div>
         </div>
         <div class="pick-q">
-          <h3 id="pick-q-type">Film of serie?</h3>
+          <h3 id="pick-q-type" data-t="pick.type">Film of serie?</h3>
           <div class="seg seg-wrap" role="group" aria-labelledby="pick-q-type">
-            <button type="button" data-pick="type:any" aria-pressed="true">Maakt niet uit</button>
-            <button type="button" data-pick="type:movie" aria-pressed="false">Film</button>
-            <button type="button" data-pick="type:tv" aria-pressed="false">Serie</button>
+            <button type="button" data-pick="type:any" aria-pressed="true" data-t="pick.any">Maakt niet uit</button>
+            <button type="button" data-pick="type:movie" aria-pressed="false" data-t="pick.movie">Film</button>
+            <button type="button" data-pick="type:tv" aria-pressed="false" data-t="pick.tv">Serie</button>
           </div>
         </div>
         <div class="pick-q">
-          <h3 id="pick-q-where">Waar kijk je?</h3>
+          <h3 id="pick-q-where" data-t="pick.where">Waar kijk je?</h3>
           <div class="seg seg-wrap" role="group" aria-labelledby="pick-q-where">
-            <button type="button" data-pick="where:any" aria-pressed="true">Maakt niet uit</button>
-            <button type="button" data-pick="where:mine" aria-pressed="false">In mijn diensten</button>
-            <button type="button" data-pick="where:free" aria-pressed="false">Mijn diensten of gratis</button>
+            <button type="button" data-pick="where:any" aria-pressed="true" data-t="pick.any">Maakt niet uit</button>
+            <button type="button" data-pick="where:mine" aria-pressed="false" data-t="pick.mine">In mijn diensten</button>
+            <button type="button" data-pick="where:free" aria-pressed="false" data-t="pick.free">Mijn diensten of gratis</button>
           </div>
-          <p class="hint">“Maakt niet uit” telt huren en kopen mee. Play, Streamz en Arte tellen niet mee: TMDB weet niet wat daar staat.</p>
+          <p class="hint" data-t="pick.whereHint">“Maakt niet uit” telt huren en kopen mee. Play, Streamz en Arte tellen niet mee: TMDB weet niet wat daar staat.</p>
         </div>
       </div>
       <div class="pick-buttons">
-        <button id="pick-btn" class="btn" type="button">Kies voor mij</button>
-        <button id="pick-again" class="btn btn-ghost" type="button" hidden>Iets anders</button>
+        <button id="pick-btn" class="btn" type="button" data-t="pick.go">Kies voor mij</button>
+        <button id="pick-again" class="btn btn-ghost" type="button" data-t="pick.again" hidden>Iets anders</button>
       </div>
       <p id="pick-msg" class="hint" role="status"></p>
       <div id="pick-result"></div>
@@ -170,65 +175,72 @@
 <footer class="foot">
   <div class="wrap">
     <p data-version></p>
-    <p>Beschikbaarheid: JustWatch, via TMDB. Deze app gebruikt de TMDB-API maar is niet goedgekeurd of gecertificeerd door TMDB.</p>
+    <p data-t="app.credit">Beschikbaarheid: JustWatch, via TMDB. Deze app gebruikt de TMDB-API maar is niet goedgekeurd of gecertificeerd door TMDB.</p>
   </div>
 </footer>
 
-<nav id="tabbar" class="tabbar" aria-label="Weergave" hidden>
+<nav id="tabbar" class="tabbar" aria-label="Weergave" data-t-attr="aria-label:tabs.label" hidden>
   <button type="button" data-tab="ontdek">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg>
-    <span>Ontdek</span>
+    <span data-t="tabs.find">Ontdek</span>
   </button>
   <button type="button" data-tab="lijst">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4Z"/></svg>
-    <span>Mijn lijst</span>
+    <span data-t="tabs.lib">Mijn lijst</span>
   </button>
   <button type="button" data-tab="verder">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5Z"/></svg>
-    <span>Verder</span>
+    <span data-t="tabs.next">Verder</span>
   </button>
   <button type="button" data-tab="nieuw">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>
-    <span>Nieuw</span>
+    <span data-t="tabs.new">Nieuw</span>
   </button>
   <button type="button" data-tab="kies">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path class="dot" d="M9 7.8a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Zm6 0a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Zm-6 6a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Zm6 0a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Z"/></svg>
-    <span>Kies voor mij</span>
+    <span data-t="tabs.pick">Kies voor mij</span>
   </button>
 </nav>
 
 <dialog id="country-dlg" aria-labelledby="country-dlg-title">
   <div class="dlg-head">
-    <h2 id="country-dlg-title">Land</h2>
-    <button class="done" type="button" data-close>Klaar</button>
+    <h2 id="country-dlg-title" data-t="country.title">Land en taal</h2>
+    <button class="done" type="button" data-close data-t="dlg.done">Klaar</button>
   </div>
   <div class="dlg-body">
-    <p class="hint">Streamingdiensten tonen het aanbod van het land waar je bent. Je locatie wordt op dit toestel omgezet naar een land; je coördinaten worden niet bewaard of verstuurd.</p>
+    <p class="hint" data-t="country.intro">Streamingdiensten tonen het aanbod van het land waar je bent. Je locatie wordt op dit toestel omgezet naar een land; je coördinaten worden niet bewaard of verstuurd.</p>
     <div>
-      <button id="locate-btn" class="btn" type="button">Gebruik mijn locatie</button>
+      <button id="locate-btn" class="btn" type="button" data-t="country.locate">Gebruik mijn locatie</button>
       <p id="locate-msg" class="hint" role="status"></p>
     </div>
     <div class="field">
-      <label for="country-select">Of kies zelf een land</label>
+      <label for="country-select" data-t="country.choose">Of kies zelf een land</label>
       <select id="country-select"></select>
     </div>
+    <section class="token-box">
+      <h3 data-t="lang.label">Taal</h3>
+      <div class="seg" role="group" aria-label="Taal" data-t-attr="aria-label:lang.label">
+        <button type="button" data-lang="nl" lang="nl" aria-pressed="true">Nederlands</button>
+        <button type="button" data-lang="fr" lang="fr" aria-pressed="false">Français</button>
+      </div>
+    </section>
   </div>
 </dialog>
 
 <dialog id="settings-dlg" aria-labelledby="settings-title">
   <div class="dlg-head">
-    <h2 id="settings-title">Mijn diensten</h2>
-    <button class="done" type="button" data-close>Klaar</button>
+    <h2 id="settings-title" data-t="top.services">Mijn diensten</h2>
+    <button class="done" type="button" data-close data-t="dlg.done">Klaar</button>
   </div>
   <div class="dlg-body">
-    <p class="hint">Vink aan waar je een abonnement op hebt. Titels die daarin zitten, krijgen een groene markering. Aanbod in <span id="subs-country"></span>.</p>
-    <label class="sr" for="subs-filter">Zoek een dienst</label>
-    <input id="subs-filter" type="search" placeholder="Zoek een dienst" autocomplete="off">
+    <p class="hint"><span data-t="subs.intro">Vink aan waar je een abonnement op hebt. Titels die daarin zitten, krijgen een groene markering. Aanbod in</span> <span id="subs-country"></span>.</p>
+    <label class="sr" for="subs-filter" data-t="subs.search">Zoek een dienst</label>
+    <input id="subs-filter" type="search" placeholder="Zoek een dienst" data-t-attr="placeholder:subs.search" autocomplete="off">
     <div id="subs" class="subs-groups"></div>
     <section class="token-box">
-      <h3>TMDB-sleutel</h3>
+      <h3 data-t="token.title">TMDB-sleutel</h3>
       <p id="token-state" class="hint"></p>
-      <button id="token-clear" class="btn btn-ghost" type="button">Sleutel wissen</button>
+      <button id="token-clear" class="btn btn-ghost" type="button" data-t="token.clear">Sleutel wissen</button>
     </section>
     <p class="hint" data-version></p>
   </div>

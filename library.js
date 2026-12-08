@@ -14,6 +14,7 @@ const Library = (() => {
   const MAX_TIME = Date.UTC(2100, 0, 1);
   const POSTER = /^\/[A-Za-z0-9_-]{1,100}\.(?:jpg|jpeg|png)$/;
   const YEAR = /^\d{4}$/;
+  const OTHER_LANGS = ['fr'];
   const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
   class LibraryError extends Error {
@@ -63,6 +64,8 @@ const Library = (() => {
       added: time(raw.added),
       touched: time(raw.touched),
     };
+    // De taal van titel en affiche. Zonder veld: Nederlands, zoals alles van voor 1.5.0.
+    if (OTHER_LANGS.includes(raw.lang)) item.lang = raw.lang;
     if (raw.t === 'movie') {
       const watched = time(raw.watched);
       if (watched) item.watched = watched;
@@ -77,7 +80,11 @@ const Library = (() => {
   // Samenvoegen verliest nooit iets: afleveringen worden opgeteld, "gezien" blijft gezien.
   function mergeItem(a, b) {
     const out = { ...a };
-    if (b.title) out.title = b.title;
+    if (b.title) {
+      out.title = b.title;
+      if (b.lang) out.lang = b.lang;
+      else delete out.lang;
+    }
     if (b.poster) out.poster = b.poster;
     if (b.year) out.year = b.year;
     const added = [a.added, b.added].filter(Boolean);
@@ -157,8 +164,8 @@ const Library = (() => {
     return { added, updated, skipped };
   }
 
-  // De velden die de lijst bewaart, uit een zoekresultaat van TMDB.
-  function fromTmdb(r) {
+  // De velden die de lijst bewaart, uit een zoekresultaat van TMDB in taal `lang`.
+  function fromTmdb(r, lang) {
     if (!isObj(r)) return null;
     const day = r.release_date || r.first_air_date;
     return cleanItem({
@@ -167,7 +174,23 @@ const Library = (() => {
       title: r.title || r.name || '',
       poster: r.poster_path,
       year: typeof day === 'string' ? day.slice(0, 4) : '',
+      lang,
     });
+  }
+
+  const langOf = (item) => item.lang || 'nl';
+
+  // Titel en affiche overnemen uit de gegevens van TMDB (/movie/{id} of /tv/{id}) in taal `lang`.
+  // Je voortgang blijft zoals ze is. Geeft terug of er iets veranderde.
+  function retitle(item, details, lang) {
+    if (!item || langOf(item) === lang) return false;
+    const now = fromTmdb({ ...details, media_type: item.t, id: item.id }, lang);
+    if (!now?.title) return false;
+    item.title = now.title;
+    if (now.poster) item.poster = now.poster;
+    if (now.lang) item.lang = now.lang;
+    else delete item.lang;
+    return true;
   }
 
   const get = (lib, t, id) => lib.items.get(key(t, id)) || null;
@@ -177,7 +200,7 @@ const Library = (() => {
     let item = lib.items.get(k);
     if (!item) {
       if (lib.items.size >= MAX_ITEMS) throw new LibraryError('full');
-      item = cleanItem({ t: meta.t, id: meta.id, title: meta.title, poster: meta.poster, year: meta.year, added: now, touched: now });
+      item = cleanItem({ t: meta.t, id: meta.id, title: meta.title, poster: meta.poster, year: meta.year, lang: meta.lang, added: now, touched: now });
       if (!item) return null;
       lib.items.set(k, item);
     }
@@ -249,8 +272,8 @@ const Library = (() => {
     };
   }
 
-  // Zonder vertaling geeft TMDB "Aflevering 3" (of "Episode 3") als naam en geen inhoud.
-  const GENERIC_NAME = /^(?:aflevering|episode)\s*\d+$/i;
+  // Zonder vertaling geeft TMDB "Aflevering 3", "Épisode 3" of "Episode 3" als naam en geen inhoud.
+  const GENERIC_NAME = /^(?:aflevering|[eé]pisode)\s*\d+$/i;
   const hasName = (ep) => Boolean(ep?.name) && !GENERIC_NAME.test(ep.name);
   const lacksText = (eps) => eps.some((ep) => !hasName(ep) || !ep.overview);
 
@@ -400,7 +423,7 @@ const Library = (() => {
 
   return {
     APP, MAX_BYTES, MAX_ITEMS, LibraryError,
-    empty, parse, fromJSON, toJSON, merge, fromTmdb,
+    empty, parse, fromJSON, toJSON, merge, fromTmdb, langOf, retitle,
     get, add, remove, setWatched, setEpisodes, isSeen, seenCount,
     regularSeasons, episodeRef, hasName, lacksText, fillText, airedCount, airedTotal, isOut, nextEpisode, newEpisodes, addDays, today,
     moodGenres, moodMatches, KIDS_GENRES, isForKids, whoMatches,

@@ -18,8 +18,8 @@ Dezelfde regel als bij het U12-scorebord:
 
 Bij elke versie:
 
-1. `VERSION` in `app.js` en de `?v=` achter `app.css`, `library.js` en
-   `app.js` in `index.html` krijgen het nieuwe nummer. GitHub Pages bewaart bestanden tot
+1. `VERSION` in `app.js` en de `?v=` achter `app.css`, `i18n.js`,
+   `library.js` en `app.js` in `index.html` krijgen het nieuwe nummer. GitHub Pages bewaart bestanden tot
    10 minuten; met een nieuw nummer haalt de browser ze opnieuw op.
 2. Deze changelog krijgt zijn regel **in dezelfde commit** als de
    versieverhoging.
@@ -27,6 +27,29 @@ Bij elke versie:
    en die tag meepushen.
 
 Wat besproken is maar nog niet gebouwd, staat in [BACKLOG.md](BACKLOG.md).
+
+## 1.5.0 — 2026-12-08
+
+**De app ook in het Frans.** Er komt een taalkeuze bij, dus het tweede cijfer.
+
+- **Nederlands of Français:** de app neemt de taal van je toestel. Is dat geen
+  van beide, dan Nederlands. Wisselen kan via de landknop bovenaan ("Land en
+  taal") en op het scherm waar je de sleutel invult. De app onthoudt je keuze.
+- **In het Frans heet de app "Où regarder ?"**, ook op het beginscherm als je
+  ze daar vanuit de Franse versie op zet.
+- **Alles gaat mee:** knoppen, meldingen, landnamen, datums, en de titels en
+  samenvattingen van TMDB. Heeft TMDB geen Franse tekst bij een aflevering, dan
+  toont de app de Engelse en zegt ze dat erbij, net als in het Nederlands.
+- **Je lijst:** titels staan bewaard in de taal waarin je ze toevoegde. Na een
+  wissel haalt de app ze één keer op in de nieuwe taal, als je ze te zien
+  krijgt. Wat je gezien hebt, blijft staan. Een back-up werkt in beide talen.
+- **Diensten in België:** in het Frans staan Auvio en RTL Play bovenaan in Mijn
+  diensten, en Arte vóór Play en Streamz.
+- **Onder de motorkap:** alle teksten staan in `i18n.js`, op de vaste
+  Nederlandse teksten in `index.html` na. Een test controleert dat geen enkele
+  tekst in een taal ontbreekt.
+- De Franse teksten zijn nog niet nagelezen door iemand die Frans als
+  moedertaal heeft.
 
 ## 1.4.0 — 2026-12-08
 
